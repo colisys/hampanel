@@ -19,7 +19,7 @@ const _sections = {
     'ntfy_server': '服务器地址',
     'ntfy_topic': '主题',
     'ntfy_token': '访问令牌（可选）',
-    'ntfy_priority': '优先级（min/low/default/high/urgent/max 或 1-5）',
+    'ntfy_priority': '优先级',
     'ntfy_tags': '标签（逗号分隔）',
   },
   '通知事件': {
@@ -123,8 +123,40 @@ class _NotificationSettingsState extends State<NotificationSettings> {
     _draft![key] = value;
   });
 
+  Widget _ntfyPriority(String label, Object? value) {
+    const priorities = {
+      'min': '1 · 最低 (min)',
+      'low': '2 · 低 (low)',
+      'default': '3 · 默认 (default)',
+      'high': '4 · 高 (high)',
+      'max': '5 · 最高 (max / urgent)',
+    };
+    final selected = switch (value?.toString().toLowerCase()) {
+      '1' || 'min' => 'min',
+      '2' || 'low' => 'low',
+      '4' || 'high' => 'high',
+      '5' || 'max' || 'urgent' => 'max',
+      _ => 'default',
+    };
+    return DropdownButtonFormField<String>(
+      initialValue: selected,
+      isExpanded: true,
+      decoration: InputDecoration(labelText: label),
+      items: [
+        for (final priority in priorities.entries)
+          DropdownMenuItem(value: priority.key, child: Text(priority.value)),
+      ],
+      onChanged: _busy
+          ? null
+          : (v) {
+              if (v != null) _change('ntfy_priority', v);
+            },
+    );
+  }
+
   Widget _field(String key, String label) {
     final value = _draft![key];
+    if (key == 'ntfy_priority') return _ntfyPriority(label, value);
     if (value is bool) {
       return SwitchListTile(
         title: Text(label),

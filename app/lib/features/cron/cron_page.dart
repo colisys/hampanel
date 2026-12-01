@@ -110,84 +110,25 @@ class _CronPageState extends State<CronPage> {
       _toast('当前平台或 daemon 未提供面板任务');
       return;
     }
-    final jobs = _panelJobs;
-    var job = jobs.first;
-    String groupOf(CronPanelJob job) => job.group ?? '内置任务';
-    final groups = jobs.map(groupOf).toSet();
-    var schedule = '0 3 * * *';
-    final submitted = await showDialog<bool>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, update) => AlertDialog(
-          title: const Text('新增面板任务'),
-          content: DialogBody(
-            maxWidth: 680,
-            maxHeight: 620,
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  DropdownButtonFormField<String>(
-                    initialValue: groupOf(job),
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: '任务类型'),
-                    items: [
-                      for (final group in groups)
-                        DropdownMenuItem(value: group, child: Text(group)),
-                    ],
-                    onChanged: (value) => update(
-                      () => job = jobs.firstWhere((j) => groupOf(j) == value),
-                    ),
-                  ),
-                  DropdownButtonFormField<String>(
-                    key: ValueKey(groupOf(job)),
-                    initialValue: job.id,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: '执行目标'),
-                    items: [
-                      for (final j in jobs.where(
-                        (j) => groupOf(j) == groupOf(job),
-                      ))
-                        DropdownMenuItem(value: j.id, child: Text(j.label)),
-                    ],
-                    onChanged: (id) =>
-                        update(() => job = jobs.firstWhere((j) => j.id == id)),
-                  ),
-                  const SizedBox(height: 12),
-                  CronBuilder(
-                    initial: schedule,
-                    onChanged: (value) => schedule = value,
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    '面板任务只能执行内置命令，不接受自定义 shell。',
-                    style: TextStyle(fontSize: 11, color: hampanelMuted),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('创建'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (submitted != true) return;
+    final compact = MediaQuery.sizeOf(context).width < kCompactBreakpoint;
+    final editor = _PanelJobEditor(jobs: _panelJobs, fullPage: compact);
+    final result = compact
+        ? await Navigator.of(
+            context,
+          ).push<_PanelJobSelection>(MaterialPageRoute(builder: (_) => editor))
+        : await showDialog<_PanelJobSelection>(
+            context: context,
+            builder: (_) => editor,
+          );
+    if (result == null || !mounted) return;
+    final (:job, :schedule) = result;
     try {
       await _api.postJson('/api/v1/cron', {
         'schedule': schedule.trim(),
         if (job.group == null) 'command': job.command else 'jobId': job.id,
         'kind': 'panel',
       });
-      await _load();
+      if (mounted) await _load();
     } catch (error) {
       _toast(describeError(error));
     }
@@ -275,8 +216,9 @@ class _CronPageState extends State<CronPage> {
 
   void _toast(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   List<CronEntry> get _visible {
@@ -291,7 +233,7 @@ class _CronPageState extends State<CronPage> {
 
   @override
   Widget build(BuildContext context) {
-    final compact = MediaQuery.sizeOf(context).width < 720;
+    final compact = MediaQuery.sizeOf(context).width < kCompactBreakpoint;
     final visible = _visible;
     return Column(
       children: [
@@ -415,4 +357,110 @@ class _CronPageState extends State<CronPage> {
       ],
     );
   }
+}
+
+typedef _PanelJobSelection = ({CronPanelJob job, String schedule});
+
+class _PanelJobEditor extends StatefulWidget {
+  const _PanelJobEditor({required this.jobs, required this.fullPage});
+
+  final List<CronPanelJob> jobs;
+  final bool fullPage;
+
+  @override
+  State<_PanelJobEditor> createState() => _PanelJobEditorState();
+}
+
+class _PanelJobEditorState extends State<_PanelJobEditor> {
+  late CronPanelJob _job = widget.jobs.first;
+  String _schedule = '0 3 * * *';
+
+  String _groupOf(CronPanelJob job) => job.group ?? '内置任务';
+
+  Widget _groupField() => DropdownButtonFormField<String>(
+    initialValue: _groupOf(_job),
+    isExpanded: true,
+    decoration: const InputDecoration(labelText: '任务类型'),
+    items: [
+      for (final group in widget.jobs.map(_groupOf).toSet())
+        DropdownMenuItem(
+          value: group,
+          child: Text(group, overflow: TextOverflow.ellipsis),
+        ),
+    ],
+    onChanged: (group) => setState(
+      () => _job = widget.jobs.firstWhere((job) => _groupOf(job) == group),
+    ),
+  );
+
+  Widget _targetField() => DropdownButtonFormField<String>(
+    key: ValueKey(_groupOf(_job)),
+    initialValue: _job.id,
+    isExpanded: true,
+    decoration: const InputDecoration(labelText: '执行目标'),
+    items: [
+      for (final job in widget.jobs.where(
+        (job) => _groupOf(job) == _groupOf(_job),
+      ))
+        DropdownMenuItem(
+          value: job.id,
+          child: Text(job.label, overflow: TextOverflow.ellipsis),
+        ),
+    ],
+    onChanged: (id) =>
+        setState(() => _job = widget.jobs.firstWhere((job) => job.id == id)),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    const title = Text('新增面板任务');
+    final fields = [
+      _groupField(),
+      const SizedBox(height: 16),
+      _targetField(),
+      const SizedBox(height: 16),
+      CronBuilder(initial: _schedule, onChanged: (value) => _schedule = value),
+      const SizedBox(height: 12),
+      Text(
+        '面板任务只能执行内置命令，不接受自定义 shell。',
+        style: TextStyle(fontSize: 11, color: hampanelMuted),
+      ),
+    ];
+    final create = FilledButton(
+      onPressed: () => Navigator.pop(context, (job: _job, schedule: _schedule)),
+      child: const Text('创建'),
+    );
+    if (widget.fullPage) {
+      return Scaffold(
+        appBar: AppBar(title: title),
+        body: SafeArea(
+          child: _form([
+            ...fields,
+            const SizedBox(height: 20),
+            create,
+          ], padding: pageContentPadding(context, top: 16)),
+        ),
+      );
+    }
+    return AlertDialog(
+      title: title,
+      content: DialogBody(maxWidth: 680, maxHeight: 620, child: _form(fields)),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('取消'),
+        ),
+        create,
+      ],
+    );
+  }
+
+  Widget _form(List<Widget> fields, {EdgeInsets? padding}) =>
+      SingleChildScrollView(
+        padding: padding,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: fields,
+        ),
+      );
 }

@@ -246,10 +246,10 @@ fn ensureSshDir(allocator: std.mem.Allocator, user: UserInfo) !void {
     home.close();
     const dir_path = try compat.path.join(allocator, &.{ user.home, ".ssh" });
     try compat.cwd().makePath(dir_path);
-    var dir = try compat.openDirAbsolute(dir_path, .{});
+    var dir = try compat.openDirAbsolute(dir_path, .{ .iterate = true });
     defer dir.close();
-    dir.chmod(0o700) catch {};
-    dir.chown(user.uid, user.gid) catch {};
+    try dir.chmod(0o700);
+    try dir.chown(user.uid, user.gid);
 }
 
 fn normalizeKey(allocator: std.mem.Allocator, raw_key: []const u8, comment: []const u8) ![]const u8 {

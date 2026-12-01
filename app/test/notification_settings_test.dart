@@ -61,6 +61,32 @@ class _Api extends Fake implements ApiClient {
 }
 
 void main() {
+  testWidgets('ntfy priority reads legacy values and saves a selected level', (
+    tester,
+  ) async {
+    final api = _Api()..config['ntfy_priority'] = '5';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(child: NotificationSettings(api: api)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final priority = find.byType(DropdownButtonFormField<String>);
+    await tester.ensureVisible(priority);
+    expect(find.text('5 · 最高 (max / urgent)').hitTestable(), findsOneWidget);
+    await tester.tap(priority);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('4 · 高 (high)').last);
+    await tester.pumpAndSettle();
+    final save = find.text('保存ntfy');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(api.saved, {...api.config, 'ntfy_priority': 'high'});
+  });
+
   testWidgets('provider drafts are validated, saved and tested independently', (
     tester,
   ) async {

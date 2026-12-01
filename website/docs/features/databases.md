@@ -6,7 +6,7 @@ outline: [2, 3]
 
 # 数据库与 GraphQL
 
-「数据库」操作已登记的服务器实例；「GraphQL」向任意 HTTP(S) 端点发送请求。两者都在一级导航中。
+「数据库」操作已登记的服务器实例；「GraphQL」向任意 HTTP(S) 端点发送请求。在「数据库」内切换到 GraphQL 分类即可打开请求台。
 
 ## 登记数据库实例
 
@@ -25,7 +25,7 @@ outline: [2, 3]
 
 ## GraphQL 请求台
 
-1. 打开 **GraphQL**，填写目标服务的 HTTP(S) 端点（例如 `https://example.com/graphql`）。
+1. 在 **数据库** 中选择 **GraphQL** 分类，填写目标服务的 HTTP(S) 端点（例如 `https://example.com/graphql`）。
 2. 填写 GraphQL 查询；如有变量或自定义请求头，分别填写 **JSON 对象**，例如 `{"id":"123"}` 和 `{"Authorization":"Bearer …"}`。
 3. 点击 **执行查询**，在下方查看 HTTP 状态与格式化后的 JSON 响应；非 JSON 响应会原样展示。
 

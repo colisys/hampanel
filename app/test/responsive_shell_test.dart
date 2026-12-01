@@ -118,6 +118,16 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('AI 助手'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('网站'),
+        150,
+        scrollable: find.descendant(
+          of: find.byType(Drawer),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(find.text('数据库'), findsOneWidget);
+      expect(find.text('GraphQL'), findsNothing);
     },
   );
 

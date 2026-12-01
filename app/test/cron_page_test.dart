@@ -41,6 +41,60 @@ class _Session extends ChangeNotifier implements PanelSession {
 }
 
 void main() {
+  testWidgets('mobile panel editor opens a page, supports back, and submits', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final session = _Session();
+    addTearDown(session.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (_, child) => PanelScope(session: session, child: child!),
+        home: const Scaffold(body: CronPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> openEditor() async {
+      await tester.tap(find.text('新增任务').last);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('面板任务'),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await openEditor();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.widgetWithText(AppBar, '新增面板任务'), findsOneWidget);
+    final dropdowns = find.byType(DropdownButtonFormField<String>);
+    expect(dropdowns, findsNWidgets(2));
+    expect(
+      tester.getTopLeft(dropdowns.at(1)).dy -
+          tester.getBottomLeft(dropdowns.first).dy,
+      greaterThanOrEqualTo(16),
+    );
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byType(CronPage), findsOneWidget);
+    expect(session.api.posted, isNull);
+
+    await openEditor();
+    final create = find.text('创建');
+    await tester.ensureVisible(create);
+    await tester.tap(create);
+    await tester.pumpAndSettle();
+    expect(find.byType(CronPage), findsOneWidget);
+    expect(session.api.posted, {
+      'schedule': '0 3 * * *',
+      'kind': 'panel',
+      'jobId': 'cert-renew',
+    });
+  });
+
   testWidgets(
     'switching group resets the target and posts only its catalog ID',
     (tester) async {

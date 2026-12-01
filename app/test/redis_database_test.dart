@@ -24,15 +24,22 @@ class _Api implements ApiClient {
   final terminals = <String?>[];
 
   @override
-  Future<dynamic> getJson(String path, {
+  Future<dynamic> getJson(
+    String path, {
     Map<String, String>? query,
     Duration? timeout,
   }) async {
     reads.add(path);
     return <String, dynamic>{
       'items': [
-        {'id': 'r-1', 'name': 'cache', 'engine': 'redis', 'mode': 'host',
-          'host': 'localhost', 'port': 6379},
+        {
+          'id': 'r-1',
+          'name': 'cache',
+          'engine': 'redis',
+          'mode': 'host',
+          'host': 'localhost',
+          'port': 6379,
+        },
       ],
     };
   }
@@ -52,16 +59,27 @@ class _Api implements ApiClient {
 }
 
 void main() {
-  testWidgets('Redis registration submits port 6379 without an ACL user', (tester) async {
+  testWidgets('Redis registration submits port 6379 without an ACL user', (
+    tester,
+  ) async {
     Map<String, dynamic>? result;
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
-      builder: (context) => TextButton(
-        onPressed: () async {
-          result = await databaseDialog(context, '实例', '保存', ['port', 'user'], instance: true);
-        },
-        child: const Text('打开'),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async {
+                result = await databaseDialog(context, '实例', '保存', [
+                  'port',
+                  'user',
+                ], instance: true);
+              },
+              child: const Text('打开'),
+            ),
+          ),
+        ),
       ),
-    ))));
+    );
     await tester.tap(find.text('打开'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('MySQL').last);
@@ -77,33 +95,56 @@ void main() {
     expect(result?['mode'], 'host');
   });
 
-  testWidgets('phone footer stretches and registration is docked', (tester) async {
+  testWidgets('phone footer puts categories and registration on the same row', (
+    tester,
+  ) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
-    await tester.pumpWidget(PanelScope(session: _Session(), child: const MaterialApp(home: Scaffold(body: DatabasesPage()))));
+    await tester.pumpWidget(
+      PanelScope(
+        session: _Session(),
+        child: const MaterialApp(home: Scaffold(body: DatabasesPage())),
+      ),
+    );
     await tester.pumpAndSettle();
-    expect(tester.getSize(find.byType(ActionDock)).width, 390);
-    expect(tester.getSize(find.byType(SubNavMenu)).width, 390 - 32);
-    expect(find.descendant(of: find.byType(ActionDock), matching: find.text('登记实例')), findsOneWidget);
+    final category = find.byType(SubNavMenu);
+    final register = find.byTooltip('登记实例');
+    expect(find.byType(ActionDock), findsNothing);
+    expect(tester.getCenter(category).dy, tester.getCenter(register).dy);
+    expect(
+      tester.getCenter(category).dx,
+      lessThan(tester.getCenter(register).dx),
+    );
+    await tester.tap(category);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('GraphQL').last);
+    await tester.pumpAndSettle();
+    expect(find.text('GraphQL 连接'), findsOneWidget);
+    expect(register, findsNothing);
     await tester.tap(find.byType(SubNavMenu));
     await tester.pumpAndSettle();
     await tester.tap(find.text('SQLite').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('登记实例'));
+    await tester.tap(register);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('受管主机上的 SQLite 文件绝对路径'), findsOneWidget);
     expect(find.text('连接方式'), findsNothing);
   });
 
-  testWidgets('opening Redis connects xterm without loading SQL data', (tester) async {
+  testWidgets('opening Redis connects xterm without loading SQL data', (
+    tester,
+  ) async {
     final session = _Session();
     final api = session.api as _Api;
-    await tester.pumpWidget(PanelScope(session: session, child: const MaterialApp(
-      home: Scaffold(body: DatabasesPage()),
-    )));
+    await tester.pumpWidget(
+      PanelScope(
+        session: session,
+        child: const MaterialApp(home: Scaffold(body: DatabasesPage())),
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('cache'));
     await tester.pump();

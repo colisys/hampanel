@@ -409,6 +409,32 @@ class _DatabasesPageState extends State<DatabasesPage> {
     });
   }
 
+  Widget _mobileEngineBar() => Container(
+    decoration: BoxDecoration(
+      border: Border(top: BorderSide(color: hampanelBorder)),
+    ),
+    padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+    child: SafeArea(
+      top: false,
+      child: Row(
+        children: [
+          SubNavMenu(
+            items: _engineLabels,
+            index: _engineIndex,
+            onChanged: _selectEngine,
+          ),
+          const Spacer(),
+          if (_engineFilter != 'GraphQL')
+            IconButton(
+              tooltip: '登记实例',
+              onPressed: busy ? null : () => run(() => registration()),
+              icon: const Icon(Icons.add, size: 20),
+            ),
+        ],
+      ),
+    ),
+  );
+
   Widget _withEngineNav(Widget list) {
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -418,31 +444,7 @@ class _DatabasesPageState extends State<DatabasesPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Expanded(child: list),
-              Container(
-                decoration: BoxDecoration(
-                  border: Border(top: BorderSide(color: hampanelBorder)),
-                ),
-                padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
-                child: SafeArea(
-                  top: false,
-                  bottom: _engineFilter == 'GraphQL',
-                  child: SubNavMenu(
-                    items: _engineLabels,
-                    index: _engineIndex,
-                    onChanged: _selectEngine,
-                  ),
-                ),
-              ),
-              if (_engineFilter != 'GraphQL')
-                ActionDock(
-                  actions: [
-                    ActionDockItem(
-                      icon: Icons.add,
-                      label: '登记实例',
-                      onPressed: busy ? null : () => run(() => registration()),
-                    ),
-                  ],
-                ),
+              _mobileEngineBar(),
             ],
           );
         }
