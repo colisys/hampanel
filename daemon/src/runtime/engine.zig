@@ -49,18 +49,40 @@ pub fn socketFromDb(allocator: std.mem.Allocator, database: *db.Db) []const u8 {
 }
 
 var preferred_name: []const u8 = "";
+var configured_path: []const u8 = "";
 
 pub fn setPreferred(name: []const u8) void {
     preferred_name = name;
 }
 
+/// Stores the user-selected CLI path. Windows services usually cannot see
+/// Docker Desktop on PATH, so the absolute path is used for every command.
+pub fn setExecutablePath(path: []const u8) void {
+    const gpa = std.heap.page_allocator;
+    const trimmed = std.mem.trim(u8, path, " \t\r\n");
+    const copy = gpa.dupe(u8, trimmed) catch return;
+    if (configured_path.len > 0) gpa.free(configured_path);
+    configured_path = copy;
+}
+
+pub fn executablePath() []const u8 {
+    return configured_path;
+}
+
+fn engineFromPath(allocator: std.mem.Allocator, path: []const u8) !Engine {
+    if (!exec.commandExists(allocator, path)) return error.EngineUnavailable;
+    return .{ .name = path, .podman = containsIgnoreCase(std.fs.path.basename(path), "podman") };
+}
+
 pub fn detect(allocator: std.mem.Allocator, socket: []const u8) !Engine {
+    if (configured_path.len > 0) return engineFromPath(allocator, configured_path);
     if (preferred_name.len > 0) {
-        if (!std.mem.eql(u8, preferred_name, "docker") and !std.mem.eql(u8, preferred_name, "podman")) {
-            return error.InvalidEngine;
+        if (std.mem.eql(u8, preferred_name, "docker") or std.mem.eql(u8, preferred_name, "podman")) {
+            if (!exec.commandExists(allocator, preferred_name)) return error.EngineUnavailable;
+            return .{ .name = preferred_name, .podman = std.mem.eql(u8, preferred_name, "podman") };
         }
-        if (!exec.commandExists(allocator, preferred_name)) return error.EngineUnavailable;
-        return .{ .name = preferred_name, .podman = std.mem.eql(u8, preferred_name, "podman") };
+        if (std.fs.path.isAbsolute(preferred_name)) return engineFromPath(allocator, preferred_name);
+        return error.InvalidEngine;
     }
     return autoDetect(allocator, socket);
 }
@@ -76,7 +98,15 @@ pub fn autoDetect(allocator: std.mem.Allocator, socket: []const u8) !Engine {
         const result = run(allocator, engine, socket, &argv, .{ .max_output = 64 * 1024 }) catch continue;
         if (result.ok()) return engine;
     }
+    if (try installed(allocator) != null) return error.EngineStopped;
     return error.EngineUnavailable;
+}
+
+/// The CLI exists, but the engine may not be running.
+pub fn installed(allocator: std.mem.Allocator) !?Engine {
+    if (exec.commandExists(allocator, "docker")) return .{ .name = "docker", .podman = false };
+    if (exec.commandExists(allocator, "podman")) return .{ .name = "podman", .podman = true };
+    return null;
 }
 
 fn containsIgnoreCase(haystack: []const u8, needle: []const u8) bool {
@@ -119,7 +149,11 @@ pub const default_podman_endpoint = "unix:///run/podman/podman.sock";
 
 pub fn restartSupported(a: std.mem.Allocator, engine: Engine, socket: []const u8) !void {
     const os = @import("builtin").os.tag;
-    if (os != .linux and os != .windows) return error.UnsupportedPlatform;
+    if (os != .linux and os != .windows and os != .macos) return error.UnsupportedPlatform;
+    if (os == .macos) {
+        _ = try macosLaunchCommand(a, engine);
+        return;
+    }
     var endpoint = socket;
     if (endpoint.len == 0) endpoint = compat.getEnv(if (engine.podman) "CONTAINER_HOST" else "DOCKER_HOST") orelse "";
     if (endpoint.len == 0) {
@@ -157,9 +191,7 @@ pub fn restartSupported(a: std.mem.Allocator, engine: Engine, socket: []const u8
     } else |_| {}
 
     if (os == .windows) {
-        const service = exec.run(a, &.{ "powershell.exe", "-NoProfile", "-Command", "Get-Service docker -ErrorAction Stop | Out-Null" }, 4096) catch
-            return error.UnsupportedServiceManager;
-        if (!service.ok()) return error.UnsupportedServiceManager;
+        _ = try windowsDockerService(a);
         return;
     }
     _ = try loadedUnit(a, unitCandidates(engine.podman)) orelse return error.UnsupportedServiceManager;
@@ -195,18 +227,73 @@ pub fn loadedUnit(a: std.mem.Allocator, candidates: []const []const u8) !?[]cons
 }
 
 pub fn localServiceEndpoint(podman: bool, windows: bool, endpoint: []const u8) bool {
-    if (windows) return !podman and std.mem.eql(u8, endpoint, "npipe:////./pipe/docker_engine");
+    if (windows) {
+        if (podman) return false;
+        // Docker Desktop uses docker_engine or dockerDesktopLinuxEngine
+        // depending on the version and context.
+        return std.mem.startsWith(u8, endpoint, "npipe:////./pipe/");
+    }
     if (podman) return std.mem.eql(u8, endpoint, "unix:///run/podman/podman.sock");
     return std.mem.eql(u8, endpoint, "unix:///var/run/docker.sock") or std.mem.eql(u8, endpoint, "unix:///run/docker.sock");
 }
 
+const macos_docker_app = "/Applications/Docker.app";
+
+/// Docker Desktop registers com.docker.service; standalone engines use docker.
+fn windowsDockerService(a: std.mem.Allocator) ![]const u8 {
+    for ([_][]const u8{ "com.docker.service", "docker" }) |name| {
+        const script = try std.fmt.allocPrint(a, "Get-Service -Name {s} -ErrorAction Stop | Out-Null", .{name});
+        const result = exec.run(a, &.{ "powershell.exe", "-NoProfile", "-Command", script }, 4096) catch continue;
+        if (result.ok()) return name;
+    }
+    return error.UnsupportedServiceManager;
+}
+
+/// macOS runs the engine inside a VM: Docker Desktop is started by opening the
+/// app, colima and podman machine have their own start commands.
+fn macosLaunchCommand(a: std.mem.Allocator, engine: Engine) ![]const []const u8 {
+    if (engine.podman) {
+        if (!exec.commandExists(a, engine.name)) return error.UnsupportedServiceManager;
+        return &.{ engine.name, "machine", "start" };
+    }
+    const has_desktop = exec.commandExists(a, macos_docker_app);
+    const has_colima = exec.commandExists(a, "colima");
+    if (has_colima) {
+        if (exec.run(a, &.{ engine.name, "context", "show" }, 4096)) |probe| {
+            if (probe.ok() and std.mem.eql(u8, std.mem.trim(u8, probe.stdout, " \t\r\n"), "colima")) {
+                return &.{ "colima", "start" };
+            }
+        } else |_| {}
+    }
+    if (has_desktop) return &.{ "open", "-a", "Docker" };
+    if (has_colima) return &.{ "colima", "start" };
+    return error.UnsupportedServiceManager;
+}
+
 pub fn restart(a: std.mem.Allocator, engine: Engine, socket: []const u8) !exec.Result {
     try restartSupported(a, engine, socket);
+    if (@import("builtin").os.tag == .macos) {
+        return exec.run(a, try macosLaunchCommand(a, engine), 1024 * 1024);
+    }
     if (@import("builtin").os.tag == .windows) {
-        return exec.run(a, &.{ "powershell.exe", "-NoProfile", "-Command", "Restart-Service docker -ErrorAction Stop" }, 1024 * 1024);
+        const service = try windowsDockerService(a);
+        const script = try std.fmt.allocPrint(a, "Restart-Service -Name {s} -ErrorAction Stop", .{service});
+        return exec.run(a, &.{ "powershell.exe", "-NoProfile", "-Command", script }, 1024 * 1024);
     }
     const unit = try loadedUnit(a, unitCandidates(engine.podman)) orelse return error.UnsupportedServiceManager;
     return exec.run(a, &.{ "systemctl", "restart", unit }, 1024 * 1024);
+}
+
+test "configured executable path overrides detection and infers podman" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "podman", .data = "" });
+    const path = try tmp.dir.realPathFileAlloc(std.testing.io, "podman", std.testing.allocator);
+    defer std.testing.allocator.free(path);
+    const engine = try engineFromPath(std.testing.allocator, path);
+    try std.testing.expect(engine.podman);
+    try std.testing.expectEqualStrings(path, engine.name);
+    try std.testing.expectError(error.EngineUnavailable, engineFromPath(std.testing.allocator, "/absent/hampanel-engine"));
 }
 
 test "podman prefers the service unit and falls back to the socket" {
@@ -225,6 +312,8 @@ test "restart rejects remote rootless and unknown endpoints" {
     try std.testing.expect(localServiceEndpoint(false, false, "unix:///var/run/docker.sock"));
     try std.testing.expect(localServiceEndpoint(true, false, "unix:///run/podman/podman.sock"));
     try std.testing.expect(localServiceEndpoint(false, true, "npipe:////./pipe/docker_engine"));
+    try std.testing.expect(localServiceEndpoint(false, true, "npipe:////./pipe/dockerDesktopLinuxEngine"));
+    try std.testing.expect(!localServiceEndpoint(false, true, "tcp://127.0.0.1:2375"));
     for ([_][]const u8{ "", "tcp://remote:2375", "ssh://host", "unix:///run/user/1000/docker.sock" }) |endpoint| {
         try std.testing.expect(!localServiceEndpoint(false, false, endpoint));
         try std.testing.expect(!localServiceEndpoint(true, false, endpoint));

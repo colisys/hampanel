@@ -29,23 +29,66 @@ pub fn run(allocator: std.mem.Allocator, argv: []const []const u8, max_output: u
 }
 
 pub fn commandExists(allocator: std.mem.Allocator, name: []const u8) bool {
-    if (name.len == 0) return false;
-    if (std.mem.indexOfAny(u8, name, "/\\") != null) return fileExists(name);
-    const path = compat.getEnv("PATH") orelse return false;
-    const separator: u8 = if (builtin.os.tag == .windows) ';' else ':';
-    var iterator = std.mem.splitScalar(u8, path, separator);
-    while (iterator.next()) |dir| {
-        if (dir.len == 0) continue;
-        const full = std.fs.path.join(allocator, &.{ dir, name }) catch continue;
-        defer allocator.free(full);
-        if (fileExists(full)) return true;
-        if (builtin.os.tag == .windows) {
-            const exe = std.fmt.allocPrint(allocator, "{s}.exe", .{full}) catch continue;
-            defer allocator.free(exe);
-            if (fileExists(exe)) return true;
+    const found = executable(allocator, name) catch return false;
+    const exists = found != null;
+    if (found) |path| allocator.free(path);
+    return exists;
+}
+
+/// Resolves a bare command to an absolute path. Windows services get the
+/// system PATH, which omits Docker Desktop's CLI directory, and CreateProcess
+/// only searches the parent's PATH, so detection and spawning must both use
+/// the resolved path.
+pub fn executable(allocator: std.mem.Allocator, name: []const u8) !?[]u8 {
+    if (name.len == 0) return null;
+    if (std.mem.indexOfAny(u8, name, "/\\") != null) {
+        if (!fileExists(name)) return null;
+        return try allocator.dupe(u8, name);
+    }
+    if (compat.getEnv("PATH")) |path| {
+        const separator: u8 = if (builtin.os.tag == .windows) ';' else ':';
+        var iterator = std.mem.splitScalar(u8, path, separator);
+        while (iterator.next()) |dir| {
+            if (dir.len == 0) continue;
+            if (try searchDir(allocator, dir, name)) |found| return found;
         }
     }
-    return false;
+    if (builtin.os.tag == .windows) {
+        const program_files = compat.getEnv("ProgramFiles") orelse "C:\\Program Files";
+        for ([_][]const u8{
+            "Docker\\Docker\\resources\\bin",
+            "Docker\\Docker\\resources\\cli-plugins",
+            "RedHat\\Podman",
+        }) |suffix| {
+            const dir = try std.fs.path.join(allocator, &.{ program_files, suffix });
+            defer allocator.free(dir);
+            if (try searchDir(allocator, dir, name)) |found| return found;
+        }
+    }
+    if (builtin.os.tag == .macos) {
+        for ([_][]const u8{
+            "/Applications/Docker.app/Contents/Resources/bin",
+            "/opt/homebrew/bin",
+            "/usr/local/bin",
+            "/opt/local/bin",
+        }) |dir| {
+            if (try searchDir(allocator, dir, name)) |found| return found;
+        }
+    }
+    return null;
+}
+
+fn searchDir(allocator: std.mem.Allocator, dir: []const u8, name: []const u8) !?[]u8 {
+    const full = try std.fs.path.join(allocator, &.{ dir, name });
+    errdefer allocator.free(full);
+    if (fileExists(full)) return full;
+    if (builtin.os.tag == .windows) {
+        const exe = try std.fmt.allocPrint(allocator, "{s}.exe", .{full});
+        if (fileExists(exe)) return exe;
+        allocator.free(exe);
+    }
+    allocator.free(full);
+    return null;
 }
 
 fn fileExists(path: []const u8) bool {
@@ -55,10 +98,22 @@ fn fileExists(path: []const u8) bool {
 }
 
 pub fn runWith(allocator: std.mem.Allocator, argv: []const []const u8, options: Options) RunError!Result {
-    if (argv.len == 0 or !commandExists(allocator, argv[0])) return error.SpawnFailed;
+    if (argv.len == 0) return error.SpawnFailed;
+    const resolved = (try executable(allocator, argv[0])) orelse return error.SpawnFailed;
+    defer allocator.free(resolved);
+    var command = argv;
+    var owned: ?[]const []const u8 = null;
+    if (!std.mem.eql(u8, resolved, argv[0])) {
+        const copy = try allocator.alloc([]const u8, argv.len);
+        @memcpy(copy, argv);
+        copy[0] = resolved;
+        command = copy;
+        owned = copy;
+    }
+    defer if (owned) |slice| allocator.free(slice);
     const io = compat.io();
     var child = std.process.spawn(io, .{
-        .argv = argv,
+        .argv = command,
         .environ_map = options.environ_map,
         .stdin = if (options.stdin != null) .pipe else .ignore,
         .stdout = .pipe,
@@ -107,4 +162,18 @@ pub fn runWith(allocator: std.mem.Allocator, argv: []const []const u8, options: 
         .stderr = stderr,
         .exit_code = code,
     };
+}
+
+test "bare commands resolve to an absolute path" {
+    const a = std.testing.allocator;
+    const found = try executable(a, "sh");
+    if (found) |resolved| {
+        defer a.free(resolved);
+        try std.testing.expect(std.fs.path.isAbsolute(resolved));
+        try std.testing.expect(std.mem.indexOf(u8, resolved, "sh") != null);
+    } else if (builtin.os.tag != .windows) {
+        return error.TestUnexpectedResult;
+    }
+    try std.testing.expect(try executable(a, "hampanel-absent-command") == null);
+    try std.testing.expect(commandExists(a, "sh") == (builtin.os.tag != .windows));
 }

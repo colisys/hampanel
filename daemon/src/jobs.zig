@@ -189,9 +189,22 @@ fn worker(task: *Task) void {
     }
     defer if (env_map) |*map| map.deinit();
 
-    if (task.argv.len == 0 or !exec.commandExists(gpa, task.argv[0])) {
+    if (task.argv.len == 0) {
         finish(task.job, .failed, null);
         return;
+    }
+    const resolved = (exec.executable(gpa, task.argv[0]) catch null) orelse {
+        finish(task.job, .failed, null);
+        return;
+    };
+    defer gpa.free(resolved);
+    if (!std.mem.eql(u8, resolved, task.argv[0])) {
+        const command = gpa.dupe(u8, resolved) catch {
+            finish(task.job, .failed, null);
+            return;
+        };
+        gpa.free(task.argv[0]);
+        task.argv[0] = command;
     }
 
     var child = std.process.spawn(io, .{

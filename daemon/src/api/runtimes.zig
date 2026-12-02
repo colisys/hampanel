@@ -433,6 +433,7 @@ pub fn dockerSettings(ctx: *context.Context) anyerror!void {
     };
     const stored = ctx.app.db.getSetting(ctx.arena, "docker.settings") catch null;
     const socket = ctx.app.db.getSetting(ctx.arena, "docker.socket_path") catch null;
+    const cli_path = ctx.app.db.getSetting(ctx.arena, "docker.cli_path") catch null;
     try ctx.json(.{
         .path = docker_settings.configPath(),
         .settings = settings,
@@ -449,6 +450,7 @@ pub fn dockerSettings(ctx: *context.Context) anyerror!void {
         .cgroup_driver = settings.cgroup_driver,
         .nvidia_runtime = settings.nvidia_runtime,
         .socket_path = socket orelse "",
+        .cli_path = cli_path orelse "",
         .engine = ctx.app.config.container,
         .podman = std.mem.eql(u8, ctx.app.config.container, "podman"),
         .snapshot = stored,
@@ -474,6 +476,7 @@ pub fn dockerSettingsSave(ctx: *context.Context) anyerror!void {
         cgroup_driver: []const u8 = "systemd",
         nvidia_runtime: bool = false,
         socket_path: []const u8 = "",
+        cli_path: []const u8 = "",
         restart: bool = true,
     };
     const body = ctx.requireJson(Body) catch {
@@ -483,6 +486,25 @@ pub fn dockerSettingsSave(ctx: *context.Context) anyerror!void {
     if (body.socket_path.len > 0 and !@import("shared").validate.isSocketPath(body.socket_path)) {
         ctx.fail(400, "bad_socket", "invalid docker socket path");
         return;
+    }
+    if (body.cli_path.len > 512) {
+        ctx.fail(400, "bad_cli_path", "docker executable path is too long");
+        return;
+    }
+    for (body.cli_path) |ch| {
+        if (ch < 32 or ch == 127) {
+            ctx.fail(400, "bad_cli_path", "docker executable path contains control characters");
+            return;
+        }
+    }
+    if (body.cli_path.len > 0 and !exec.commandExists(ctx.arena, body.cli_path)) {
+        ctx.fail(400, "cli_path_missing", "configured docker executable does not exist");
+        return;
+    }
+    const current_cli = ctx.app.db.getSetting(ctx.arena, "docker.cli_path") catch null orelse "";
+    if (!std.mem.eql(u8, current_cli, body.cli_path)) {
+        try ctx.app.db.setSetting("docker.cli_path", body.cli_path);
+        engine_mod.setExecutablePath(body.cli_path);
     }
     const current_socket = engine_mod.socketFromDb(ctx.arena, ctx.app.db);
     if (!std.mem.eql(u8, current_socket, body.socket_path)) {
@@ -534,9 +556,13 @@ pub fn dockerSettingsSave(ctx: *context.Context) anyerror!void {
 
 pub fn engineRestart(ctx: *context.Context) anyerror!void {
     const socket = engine_mod.socketFromDb(ctx.arena, ctx.app.db);
-    const engine = engine_mod.detect(ctx.arena, socket) catch |err| {
-        const unavailable = err == error.EngineUnavailable;
-        ctx.fail(if (unavailable) 503 else 501, if (unavailable) "engine_unavailable" else "invalid_engine", restartErrorText(err));
+    const engine = engine_mod.detect(ctx.arena, socket) catch |err| blk: {
+        if (err == error.EngineStopped) {
+            if (engine_mod.installed(ctx.arena) catch null) |found| break :blk found;
+            ctx.fail(503, "engine_stopped", "容器引擎未运行");
+            return;
+        }
+        ctx.fail(501, "invalid_engine", restartErrorText(err));
         return;
     };
     const result = engine_mod.restart(ctx.arena, engine, socket) catch |err| {

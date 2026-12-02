@@ -445,9 +445,13 @@ fn detectContainer(allocator: std.mem.Allocator, cfg: *config.Config, socket: []
         return false;
     }
     if (engine_mod.autoDetect(allocator, socket)) |engine| {
-        cfg.container = allocator.dupe(u8, engine.name) catch "";
+        const name = if (std.fs.path.isAbsolute(engine.name))
+            (if (engine.podman) "podman" else "docker")
+        else
+            engine.name;
+        cfg.container = allocator.dupe(u8, name) catch "";
         engine_mod.setPreferred(cfg.container);
-        log.info("container engine configured as {s}", .{engine.name});
+        log.info("container engine configured as {s}", .{name});
         return true;
     } else |err| {
         log.warn("no container engine detected ({s}); set \"container\" to docker or podman", .{@errorName(err)});
@@ -504,6 +508,7 @@ fn cmdRun(allocator: std.mem.Allocator, opts: *Options) !u8 {
     defer database.close();
     try migrations.migrate(a, &database);
 
+    engine_mod.setExecutablePath(database.getSetting(a, "docker.cli_path") catch null orelse "");
     const container_changed = detectContainer(a, &cfg, engine_mod.socketFromDb(a, &database));
     const web_changed = detectWebServer(a, &cfg);
     if (container_changed or web_changed) {

@@ -10,6 +10,10 @@ outline: [2, 3]
 
 首次启动时探测 Docker，未安装则回退 Podman，并把结果写入 `config.json` 的 `container` 字段。之后固定使用该值，不再每次请求重新探测；手动修改该字段并重启即可切换。
 
+Windows 服务进程通常只能看到系统 PATH，Docker Desktop 的 CLI 目录不在其中。此时可在 **容器 → 设置 → 可执行文件** 中用路径选择器指定 `docker.exe` 的绝对路径（例如 `C:\Program Files\Docker\Docker\resources\bin\docker.exe`），留空则自动检测 PATH 与 Docker Desktop 的默认安装目录。
+
+macOS 支持 Docker Desktop、colima 与 Podman machine。自动检测会查找 `/Applications/Docker.app`、Homebrew 与 `/usr/local/bin` 中的 CLI；引擎已安装但未运行时，容器页会显示启动按钮，分别执行 `open -a Docker`、`colima start` 或 `podman machine start`。
+
 引擎缺失时，容器页会给出安装引导。
 
 ## 容器
@@ -54,6 +58,7 @@ outline: [2, 3]
 - cgroup 驱动
 - NVIDIA 运行时
 - socket 路径
+- 可执行文件路径（Windows 自动检测失败时手动指定）
 
 修改 daemon 配置与修改单个容器是两件事。合并写入前会备份，保存后可选择重启引擎。重启会影响已有负载。
 

@@ -105,7 +105,7 @@ pub fn deploy(ctx: *context.Context) anyerror!void {
     }
 
     const engine_ctx = engineContext(ctx) orelse {
-        ctx.fail(501, "engine_unavailable", "未检测到 Docker 或 Podman");
+        ctx.fail(501, "engine_unavailable", "未检测到运行中的 Docker 或 Podman");
         return;
     };
     const result = store.deploy(
@@ -147,7 +147,7 @@ fn simpleAction(ctx: *context.Context, start_app: bool) !void {
     const app = try requireApp(ctx);
     const data_dir = ctx.app.config.data_dir;
     const engine_ctx = engineContext(ctx) orelse {
-        ctx.fail(501, "engine_unavailable", "未检测到 Docker 或 Podman");
+        ctx.fail(501, "engine_unavailable", "未检测到运行中的 Docker 或 Podman");
         return;
     };
     const outcome = if (start_app)
@@ -179,7 +179,7 @@ pub fn logs(ctx: *context.Context) anyerror!void {
     }
 
     const engine_ctx = engineContext(ctx) orelse {
-        ctx.fail(501, "engine_unavailable", "未检测到 Docker 或 Podman");
+        ctx.fail(501, "engine_unavailable", "未检测到运行中的 Docker 或 Podman");
         return;
     };
     const outcome = store.logs(
@@ -204,7 +204,7 @@ pub fn remove(ctx: *context.Context) anyerror!void {
     }
 
     const engine_ctx = engineContext(ctx) orelse {
-        ctx.fail(501, "engine_unavailable", "未检测到 Docker 或 Podman");
+        ctx.fail(501, "engine_unavailable", "未检测到运行中的 Docker 或 Podman");
         return;
     };
     const outcome = store.remove(

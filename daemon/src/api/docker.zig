@@ -15,7 +15,7 @@ fn socketPath(ctx: *context.Context) []const u8 {
 }
 
 fn unavailable(ctx: *context.Context) void {
-    ctx.fail(501, "engine_unavailable", "未检测到 Docker 或 Podman");
+    ctx.fail(501, "engine_unavailable", "未检测到运行中的 Docker 或 Podman");
 }
 
 const Network = struct {
@@ -154,8 +154,12 @@ pub fn info(ctx: *context.Context) anyerror!void {
 
 pub fn testConnection(ctx: *context.Context) anyerror!void {
     const socket = socketPath(ctx);
-    const engine = engine_mod.detect(ctx.arena, socket) catch {
-        ctx.fail(503, "engine_unavailable", "未检测到 Docker 或 Podman");
+    const engine = engine_mod.detect(ctx.arena, socket) catch |err| {
+        if (err == error.EngineStopped) {
+            ctx.fail(503, "engine_stopped", "容器引擎已安装但未运行");
+        } else {
+            ctx.fail(503, "engine_unavailable", "未检测到 Docker 或 Podman");
+        }
         return;
     };
     try ctx.json(.{

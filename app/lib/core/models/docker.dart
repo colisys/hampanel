@@ -661,6 +661,7 @@ class DockerSettings {
     required this.cgroupDriver,
     required this.nvidiaRuntime,
     required this.socketPath,
+    required this.cliPath,
     required this.engine,
     required this.podman,
   });
@@ -679,6 +680,7 @@ class DockerSettings {
   final String cgroupDriver;
   final bool nvidiaRuntime;
   final String socketPath;
+  final String cliPath;
   final String engine;
   final bool podman;
 
@@ -697,6 +699,7 @@ class DockerSettings {
     cgroupDriver: json['cgroup_driver'] as String? ?? 'systemd',
     nvidiaRuntime: json['nvidia_runtime'] as bool? ?? false,
     socketPath: json['socket_path'] as String? ?? '',
+    cliPath: json['cli_path'] as String? ?? '',
     engine: json['engine'] as String? ?? '',
     podman: json['podman'] as bool? ?? false,
   );

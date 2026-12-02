@@ -32,7 +32,9 @@ class _DockerPageState extends State<DockerPage> {
   int _selected = 0;
   bool _checking = true;
   bool _engineMissing = false;
+  bool _engineStopped = false;
   bool _installing = false;
+  bool _starting = false;
   String? _engine;
   String? _error;
   int _refreshEpoch = 0;
@@ -67,9 +69,9 @@ class _DockerPageState extends State<DockerPage> {
     }
   }
 
-  Future<void> _checkConnection() async {
+  Future<void> _checkConnection({bool showLoading = true}) async {
     setState(() {
-      _checking = true;
+      if (showLoading) _checking = true;
       _error = null;
     });
     try {
@@ -82,11 +84,12 @@ class _DockerPageState extends State<DockerPage> {
       setState(() {
         _engine = map['engine'] as String?;
         _engineMissing = false;
+        _engineStopped = false;
         _checking = false;
       });
     } on ApiException catch (error) {
       String? configured;
-      if (error.code == 'engine_unavailable') {
+      if (error.code == 'engine_unavailable' || error.code == 'engine_stopped') {
         try {
           final settings = await _api.getJson('/api/v1/docker/settings');
           if (settings is Map<String, dynamic>) {
@@ -98,7 +101,8 @@ class _DockerPageState extends State<DockerPage> {
       setState(() {
         _engine = configured ?? _engine;
         _engineMissing = error.code == 'engine_unavailable';
-        _error = _engineMissing ? null : error.message;
+        _engineStopped = error.code == 'engine_stopped';
+        _error = _engineMissing || _engineStopped ? null : error.message;
         _checking = false;
       });
     } catch (error) {
@@ -131,6 +135,24 @@ class _DockerPageState extends State<DockerPage> {
       _toast(describeError(error));
     } finally {
       if (mounted) setState(() => _installing = false);
+    }
+  }
+
+  Future<void> _startEngine() async {
+    setState(() => _starting = true);
+    try {
+      await _api.postJson('/api/v1/docker/restart', const <String, dynamic>{});
+      for (var attempt = 0; attempt < 20; attempt++) {
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+        if (!mounted) return;
+        await _checkConnection(showLoading: false);
+        if (!_engineMissing && !_engineStopped) break;
+      }
+      if (mounted && _engineStopped) _toast('引擎仍在启动，请稍后刷新');
+    } catch (error) {
+      _toast(describeError(error));
+    } finally {
+      if (mounted) setState(() => _starting = false);
     }
   }
 
@@ -168,6 +190,31 @@ class _DockerPageState extends State<DockerPage> {
                       )
                     : const Icon(Icons.download_outlined, size: 16),
                 label: Text(_installing ? '安装中…' : '安装 $_engineLabel'),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+    if (_engineStopped) {
+      return Column(
+        children: [
+          PageHeader(title: '容器', subtitle: '$_engineLabel 未运行'),
+          Expanded(
+            child: EmptyState(
+              icon: Icons.power_settings_new,
+              title: '容器引擎未启动',
+              message: '已安装 $_engineLabel，但引擎没有运行。启动后会自动重新检测连接。',
+              action: FilledButton.icon(
+                onPressed: _starting ? null : _startEngine,
+                icon: _starting
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.play_arrow_outlined, size: 16),
+                label: Text(_starting ? '启动中…' : '启动 $_engineLabel'),
               ),
             ),
           ),

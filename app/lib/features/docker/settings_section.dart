@@ -33,6 +33,7 @@ class _DockerSettingsSectionState extends State<DockerSettingsSection> {
   final _logSize = TextEditingController(text: '10m');
   final _logFile = TextEditingController(text: '3');
   final _socket = TextEditingController();
+  final _cli = TextEditingController();
   bool _ipv6 = false;
   bool _experimental = false;
   bool _iptables = true;
@@ -64,6 +65,7 @@ class _DockerSettingsSectionState extends State<DockerSettingsSection> {
     _logSize.dispose();
     _logFile.dispose();
     _socket.dispose();
+    _cli.dispose();
     super.dispose();
   }
 
@@ -85,6 +87,7 @@ class _DockerSettingsSectionState extends State<DockerSettingsSection> {
         _logSize.text = settings.logMaxSize;
         _logFile.text = settings.logMaxFile;
         _socket.text = settings.socketPath;
+        _cli.text = settings.cliPath;
         _ipv6 = settings.ipv6;
         _experimental = settings.experimental;
         _iptables = settings.iptables;
@@ -159,6 +162,7 @@ class _DockerSettingsSectionState extends State<DockerSettingsSection> {
         'cgroup_driver': _cgroup,
         'nvidia_runtime': _nvidia,
         'socket_path': _socket.text.trim(),
+        'cli_path': _cli.text.trim(),
         'restart': false,
       });
       final map = json as Map<String, dynamic>? ?? const {};
@@ -238,6 +242,18 @@ class _DockerSettingsSectionState extends State<DockerSettingsSection> {
                       ],
                     ),
                     const SizedBox(height: 12),
+                    _Section(
+                      title: '可执行文件',
+                      child: RemotePathField(
+                        api: _api,
+                        controller: _cli,
+                        label: 'Docker 可执行文件（留空自动检测）',
+                        hintText:
+                            r'C:\Program Files\Docker\Docker\resources\bin\docker.exe',
+                        helperText: 'Windows 服务通常看不到用户 PATH；可选择 docker.exe 的绝对路径。',
+                        allowFiles: true,
+                      ),
+                    ),
                     _Section(
                       title: '容器加速',
                       child: TextField(
