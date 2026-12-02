@@ -44,8 +44,9 @@ void main() {
   testWidgets('mobile panel editor opens a page, supports back, and submits', (
     tester,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(390, 844));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     final session = _Session();
     addTearDown(session.dispose);
     await tester.pumpWidget(
