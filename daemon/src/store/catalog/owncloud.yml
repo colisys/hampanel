@@ -1,0 +1,47 @@
+services:
+  app:
+    image: docker.io/owncloud/server:11
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      OWNCLOUD_DOMAIN: "{{domain}}"
+      OWNCLOUD_ADMIN_USERNAME: "{{admin_user}}"
+      OWNCLOUD_ADMIN_PASSWORD: "{{admin_password}}"
+      OWNCLOUD_DB_TYPE: "mysql"
+      OWNCLOUD_DB_NAME: "owncloud"
+      OWNCLOUD_DB_USERNAME: "owncloud"
+      OWNCLOUD_DB_PASSWORD: "{{db_password}}"
+      OWNCLOUD_DB_HOST: "db"
+      OWNCLOUD_REDIS_ENABLED: "true"
+      OWNCLOUD_REDIS_HOST: "cache"
+    ports:
+      - "{{port}}:8080"
+    volumes:
+      - files:/mnt/data
+  db:
+    image: docker.io/library/mariadb:11
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: "owncloud"
+      MARIADB_USER: "owncloud"
+      MARIADB_PASSWORD: "{{db_password}}"
+      MARIADB_ROOT_PASSWORD: "{{db_password}}"
+    volumes:
+      - db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+  cache:
+    image: docker.io/library/redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - cache:/data
+
+volumes:
+  files:
+  db:
+  cache:

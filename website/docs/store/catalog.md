@@ -1,12 +1,12 @@
 ---
 title: 应用目录
-description: 应用商店内置的 26 个 Compose 应用与参数说明。
+description: 应用商店内置的 37 个 Compose 应用与参数说明。
 outline: [2, 3]
 ---
 
 # 应用目录
 
-当前内置 26 个 Compose 应用，按登记的 `category` 分组。参数列的是部署时需要填写的项，留空的密码类参数会自动生成。
+当前内置 37 个 Compose 应用，按登记的 `category` 分组。参数列的是部署时需要填写的项，留空的密码类参数会自动生成。
 
 ## Web
 
@@ -29,6 +29,15 @@ outline: [2, 3]
 | 应用 | 说明 | 主要参数 |
 | --- | --- | --- |
 | **MinIO** | S3 兼容对象存储，含 API 与控制台 | API 端口、控制台端口、用户、密钥 |
+| **RustFS** | Rust 编写的 S3 兼容对象存储，含控制台 | S3 API 端口、控制台端口、访问密钥、密钥密码 |
+| **JuiceFS S3 网关** | Redis 作元数据、本地卷作对象存储的 JuiceFS，经 S3 网关访问 | S3 网关端口、S3 密钥、Redis 密码 |
+| **JuiceFS FUSE 挂载** | 把 JuiceFS 以 POSIX 方式挂载到宿主目录 | 宿主挂载目录、Redis 密码 |
+| **Nextcloud** | 文件同步与协作平台，附带私有 MariaDB | Web 端口、受信任域名、管理员账号与密码、数据库密码 |
+| **ownCloud** | 文件共享平台，附带私有 MariaDB 与 Redis | Web 端口、访问域名、管理员账号与密码、数据库密码 |
+
+RustFS 的访问密钥与密码同时用于控制台和 S3 客户端。JuiceFS 网关首次启动会自动格式化文件系统，元数据保存在 Redis 卷、对象数据保存在本地卷；需要 POSIX 挂载请使用下面的 FUSE 模板。Nextcloud 与 ownCloud 的 `domain` 要填浏览器实际访问的域名或地址，否则登录页会提示不受信任的域；两者默认 Web 端口不同（8080 / 8081），可以同时部署。
+
+JuiceFS FUSE 模板会格式化文件系统并挂载到宿主的 `host_path`，需要宿主已安装 FUSE、存在 `/dev/fuse`，并允许容器使用 `SYS_ADMIN`；绑定挂载使用 `rshared` 传播，宿主根挂载点需要是 shared（多数 systemd 发行版默认如此）。挂载目录必须事先存在，卸载容器不会删除宿主目录中的文件。
 
 ## 消息队列
 
@@ -36,8 +45,10 @@ outline: [2, 3]
 | --- | --- | --- |
 | **EMQX** | MQTT 消息代理 | MQTT 端口、Dashboard 端口 |
 | **Kafka** | 单节点 KRaft 模式；明文连接，适合可信网络 | 客户端可达主机地址、端口 |
+| **RabbitMQ** | AMQP 消息队列，附带管理界面 | AMQP 端口、管理端口、用户、密码 |
+| **RocketMQ** | 单节点 NameServer 与 Broker | NameServer 端口、Broker 端口、Broker 公布主机 |
 
-EMQX 部署后需在 Dashboard 设置管理员密码并配置客户端认证。Kafka 的 `advertised_host` 要填客户端实际能访问到的主机地址，填 `localhost` 只适合同机访问。
+EMQX 部署后需在 Dashboard 设置管理员密码并配置客户端认证。Kafka 的 `advertised_host` 要填客户端实际能访问到的主机地址，填 `localhost` 只适合同机访问。RabbitMQ 管理界面使用同一组用户名密码。RocketMQ 的 `broker_host` 会写入 Broker 配置并公布给客户端，填 `localhost` 只适合本机使用；模板启用了自动创建 Topic，仅适合单节点或测试环境。
 
 ## 开发
 
@@ -84,8 +95,12 @@ Sub2API 的 TOTP 加密密钥要求 64 位十六进制字符串。
 | 应用 | 说明 | 主要参数 |
 | --- | --- | --- |
 | **MCSManager** | 游戏服务管理面板与守护进程 | 面板端口、守护进程端口 |
+| **MCSManager 面板** | 仅前端面板；守护进程需另行部署 | 面板端口 |
+| **Pterodactyl 面板** | 游戏服务器管理面板，附带私有 MariaDB 与 Redis | 面板端口与主机、管理员邮箱、账号与密码、数据库密码与 root 密码 |
 
-部署后需要在 Web 界面添加节点。面板不向容器提供宿主引擎权限。
+部署 MCSManager 后需要在 Web 界面添加节点。面板不向容器提供宿主引擎权限。仅面板版适合把守护进程放在其他机器：先在面板中添加节点，再在节点上安装守护进程。
+
+Pterodactyl 模板只运行面板，Wings 与游戏服务器需要单独安装到节点。首次启动会执行数据库迁移并创建管理员账号；`panel_host` 用于生成面板访问地址，填客户端实际可访问的主机名或 IP。`MAIL_DRIVER` 设为 `log`，邮件通知写入容器日志，需要发信时再改配置。面板不向容器提供 Docker 权限。
 
 ## 网络
 
@@ -94,8 +109,12 @@ Sub2API 的 TOTP 加密密钥要求 64 位十六进制字符串。
 | **FRPS** | frp 服务端 | 控制端口、映射端口、共享令牌 |
 | **FRPD (frpc)** | frp 客户端常驻服务 | 服务端地址与端口、本地地址与端口、映射端口、令牌 |
 | **EasyTier** | 组网节点 | 网络名称、网络密钥、对等节点主机与端口 |
+| **WireGuard** | WireGuard VPN 服务端 | 监听端口、客户端连接地址、客户端数量、客户端 DNS、内部子网、可访问网段 |
+| **OpenVPN Access Server** | 带 Web 管理界面的 OpenVPN 服务端 | 管理界面端口、HTTPS 端口、VPN UDP 端口 |
 
 FRPD 的令牌必须与 FRPS 一致；本地地址要能从容器网络访问到目标服务。EasyTier 使用宿主网络、TUN 设备与 `NET_ADMIN` 能力，会参与宿主机路由，节点的网络配置变化会影响整机连通性。
+
+WireGuard 需要 `/dev/net/tun`、`NET_ADMIN` 与 `SYS_MODULE`，并挂载宿主 `/lib/modules`；初始客户端的二维码与配置在容器日志和 `/config/peer*` 中，`server_url` 填客户端实际可访问的地址（`auto` 会尝试自动探测）。OpenVPN Access Server 同样需要 TUN 与 `NET_ADMIN`，默认管理员用户是 `openvpn`，初始密码在容器日志中；未安装许可证时最多 2 个并发连接。两者的管理界面都应经受保护的反向代理或 WAF 访问。
 
 ## 扩展目录
 

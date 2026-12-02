@@ -1,0 +1,15 @@
+services:
+  web:
+    image: docker.io/githubyumao/mcsmanager-web:latest
+    restart: unless-stopped
+    ports:
+      - "{{port}}:23333"
+    volumes:
+      - data:/opt/mcsmanager/web/data
+      - logs:/opt/mcsmanager/web/logs
+      - uploads:/opt/mcsmanager/web/public/upload_files
+
+volumes:
+  data:
+  logs:
+  uploads:

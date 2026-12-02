@@ -1,0 +1,35 @@
+services:
+  mount:
+    image: docker.io/juicedata/mount:ce-v1.1.2
+    restart: unless-stopped
+    depends_on:
+      - metadata
+    cap_add:
+      - SYS_ADMIN
+    devices:
+      - /dev/fuse:/dev/fuse
+    security_opt:
+      - apparmor:unconfined
+    volumes:
+      - type: bind
+        source: "{{host_path}}"
+        target: /mnt
+        bind:
+          propagation: rshared
+      - objects:/data
+    command:
+      - sh
+      - -c
+      - |
+        juicefs status "redis://:{{redis_password}}@metadata:6379/1" >/dev/null 2>&1 || juicefs format --storage file --bucket /data/objects "redis://:{{redis_password}}@metadata:6379/1" hampanel
+        exec juicefs mount "redis://:{{redis_password}}@metadata:6379/1" /mnt
+  metadata:
+    image: docker.io/library/redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--requirepass", "{{redis_password}}"]
+    volumes:
+      - metadata:/data
+
+volumes:
+  objects:
+  metadata:

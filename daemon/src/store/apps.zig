@@ -445,7 +445,16 @@ fn validateValue(param: catalog.Param, value: []const u8) !void {
 
 fn safeValueChar(ch: u8) bool {
     if (std.ascii.isAlphanumeric(ch)) return true;
-    return std.mem.indexOfScalar(u8, "-_.~!@#%^&*+=:@,", ch) != null;
+    return std.mem.indexOfScalar(u8, "-_.~!@#%^&*+=:@,/", ch) != null;
+}
+
+test "store values allow CIDR and URL paths but reject YAML breakers" {
+    const value: catalog.Param = .{ .key = "value", .label = "value" };
+    try validateValue(value, "0.0.0.0/0");
+    try validateValue(value, "https://panel.example.com:8443/admin");
+    try std.testing.expectError(error.InvalidParam, validateValue(value, "a\"b"));
+    try std.testing.expectError(error.InvalidParam, validateValue(value, "a\nb"));
+    try std.testing.expectError(error.InvalidParam, validateValue(value, "a\\b"));
 }
 
 fn randomPassword(allocator: std.mem.Allocator) ![]const u8 {

@@ -1,0 +1,38 @@
+services:
+  app:
+    image: docker.io/library/nextcloud:stable-apache
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      MYSQL_HOST: "db"
+      MYSQL_DATABASE: "nextcloud"
+      MYSQL_USER: "nextcloud"
+      MYSQL_PASSWORD: "{{db_password}}"
+      NEXTCLOUD_ADMIN_USER: "{{admin_user}}"
+      NEXTCLOUD_ADMIN_PASSWORD: "{{admin_password}}"
+      NEXTCLOUD_TRUSTED_DOMAINS: "{{domain}}"
+    ports:
+      - "{{port}}:80"
+    volumes:
+      - data:/var/www/html
+  db:
+    image: docker.io/library/mariadb:11
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: "nextcloud"
+      MARIADB_USER: "nextcloud"
+      MARIADB_PASSWORD: "{{db_password}}"
+      MARIADB_ROOT_PASSWORD: "{{db_password}}"
+    volumes:
+      - db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  data:
+  db:

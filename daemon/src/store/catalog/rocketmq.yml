@@ -1,0 +1,27 @@
+services:
+  namesrv:
+    image: docker.io/apache/rocketmq:5.3.4
+    restart: unless-stopped
+    command: ["sh", "mqnamesrv"]
+    ports:
+      - "{{nameserver_port}}:9876"
+  broker:
+    image: docker.io/apache/rocketmq:5.3.4
+    restart: unless-stopped
+    depends_on:
+      - namesrv
+    ports:
+      - "{{broker_port}}:10911"
+    environment:
+      NAMESRV_ADDR: "namesrv:9876"
+    volumes:
+      - store:/home/rocketmq/store
+    command:
+      - sh
+      - -c
+      - |
+        printf 'brokerClusterName=DefaultCluster\nbrokerName=broker-a\nbrokerId=0\ndeleteWhen=04\nfileReservedTime=48\nbrokerRole=ASYNC_MASTER\nflushDiskType=ASYNC_FLUSH\nbrokerIP1={{broker_host}}\nnamesrvAddr=namesrv:9876\nautoCreateTopicEnable=true\n' > /tmp/broker.conf
+        exec sh mqbroker -c /tmp/broker.conf
+
+volumes:
+  store:

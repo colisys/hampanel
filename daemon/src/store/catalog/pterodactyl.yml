@@ -1,0 +1,72 @@
+x-panel-env: &panel-env
+  APP_URL: "http://{{panel_host}}:{{panel_port}}"
+  APP_TIMEZONE: "Asia/Shanghai"
+  APP_ENV: "production"
+  APP_ENVIRONMENT_ONLY: "false"
+  APP_SERVICE_AUTHOR: "{{admin_email}}"
+  DB_HOST: "database"
+  DB_PORT: "3306"
+  DB_DATABASE: "panel"
+  DB_USERNAME: "pterodactyl"
+  DB_PASSWORD: "{{db_password}}"
+  CACHE_DRIVER: "redis"
+  SESSION_DRIVER: "redis"
+  QUEUE_DRIVER: "redis"
+  REDIS_HOST: "cache"
+  MAIL_DRIVER: "log"
+  HASHIDS_LENGTH: "8"
+
+services:
+  panel:
+    image: ghcr.io/pterodactyl/panel:latest
+    restart: unless-stopped
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+    environment: *panel-env
+    ports:
+      - "{{panel_port}}:80"
+    volumes:
+      - var:/app/var
+      - logs:/app/storage/logs
+  setup:
+    image: ghcr.io/pterodactyl/panel:latest
+    restart: "no"
+    depends_on:
+      database:
+        condition: service_healthy
+    environment: *panel-env
+    volumes:
+      - var:/app/var
+    command:
+      - sh
+      - -c
+      - |
+        php artisan migrate --seed --force --no-interaction
+        php artisan p:user:make --email={{admin_email}} --username={{admin_user}} --name_first=Admin --name_last=User --password={{admin_password}} --admin=1 || true
+  database:
+    image: docker.io/library/mariadb:11
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: "panel"
+      MARIADB_USER: "pterodactyl"
+      MARIADB_PASSWORD: "{{db_password}}"
+      MARIADB_ROOT_PASSWORD: "{{db_root_password}}"
+    volumes:
+      - db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+  cache:
+    image: docker.io/library/redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - cache:/data
+
+volumes:
+  var:
+  logs:
+  db:
+  cache:

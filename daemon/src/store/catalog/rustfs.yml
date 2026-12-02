@@ -1,0 +1,19 @@
+services:
+  rustfs:
+    image: docker.io/rustfs/rustfs:1.0.7
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: "{{user}}"
+      RUSTFS_SECRET_KEY: "{{password}}"
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_VOLUMES: "/data"
+    ports:
+      - "{{api_port}}:9000"
+      - "{{console_port}}:9001"
+    volumes:
+      - data:/data
+      - logs:/app/logs
+
+volumes:
+  data:
+  logs:

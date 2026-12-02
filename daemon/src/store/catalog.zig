@@ -116,6 +116,76 @@ pub const apps = [_]App{
         },
     },
     .{
+        .slug = "rustfs",
+        .name = "RustFS",
+        .description = "Rust 编写的 S3 兼容对象存储，含 Web 控制台。",
+        .category = "存储",
+        .icon = "storage",
+        .compose = @embedFile("catalog/rustfs.yml"),
+        .params = &.{
+            .{ .key = "api_port", .label = "S3 API 端口", .kind = .port, .default = "9000" },
+            .{ .key = "console_port", .label = "控制台端口", .kind = .port, .default = "9001" },
+            .{ .key = "user", .label = "访问密钥", .default = "rustfsadmin" },
+            .{ .key = "password", .label = "访问密钥密码", .kind = .password, .secret = true },
+        },
+    },
+    .{
+        .slug = "juicefs",
+        .name = "JuiceFS S3 网关",
+        .description = "以 Redis 为元数据、本地卷为对象存储的 JuiceFS，通过 S3 网关访问。",
+        .category = "存储",
+        .icon = "storage",
+        .compose = @embedFile("catalog/juicefs.yml"),
+        .params = &.{
+            .{ .key = "port", .label = "S3 网关端口", .kind = .port, .default = "9090" },
+            .{ .key = "user", .label = "S3 访问密钥", .default = "juicefs" },
+            .{ .key = "password", .label = "S3 密钥密码", .kind = .password, .secret = true },
+            .{ .key = "redis_password", .label = "元数据 Redis 密码", .kind = .password, .secret = true },
+        },
+    },
+    .{
+        .slug = "juicefs-fuse",
+        .name = "JuiceFS FUSE 挂载",
+        .description = "把 JuiceFS 以 POSIX 方式挂载到宿主目录；需要 /dev/fuse 与 SYS_ADMIN，宿主目录需已存在。",
+        .category = "存储",
+        .icon = "storage",
+        .compose = @embedFile("catalog/juicefs-fuse.yml"),
+        .params = &.{
+            .{ .key = "host_path", .label = "宿主挂载目录（绝对路径）", .default = "/srv/juicefs" },
+            .{ .key = "redis_password", .label = "元数据 Redis 密码", .kind = .password, .secret = true },
+        },
+    },
+    .{
+        .slug = "nextcloud",
+        .name = "Nextcloud",
+        .description = "自托管文件同步与协作平台，附带私有 MariaDB。",
+        .category = "存储",
+        .icon = "storage",
+        .compose = @embedFile("catalog/nextcloud.yml"),
+        .params = &.{
+            .{ .key = "port", .label = "Web 端口", .kind = .port, .default = "8080" },
+            .{ .key = "domain", .label = "受信任域名或地址", .default = "localhost" },
+            .{ .key = "admin_user", .label = "管理员账号", .default = "admin" },
+            .{ .key = "admin_password", .label = "管理员密码", .kind = .password, .secret = true },
+            .{ .key = "db_password", .label = "数据库密码", .kind = .password, .secret = true },
+        },
+    },
+    .{
+        .slug = "owncloud",
+        .name = "ownCloud",
+        .description = "自托管文件共享平台，附带私有 MariaDB 与 Redis。",
+        .category = "存储",
+        .icon = "storage",
+        .compose = @embedFile("catalog/owncloud.yml"),
+        .params = &.{
+            .{ .key = "port", .label = "Web 端口", .kind = .port, .default = "8081" },
+            .{ .key = "domain", .label = "访问域名或地址", .default = "localhost" },
+            .{ .key = "admin_user", .label = "管理员账号", .default = "admin" },
+            .{ .key = "admin_password", .label = "管理员密码", .kind = .password, .secret = true },
+            .{ .key = "db_password", .label = "数据库密码", .kind = .password, .secret = true },
+        },
+    },
+    .{
         .slug = "gitea",
         .name = "Gitea",
         .description = "自托管 Git 服务，含 Web 界面与 SSH 访问。",
@@ -196,6 +266,30 @@ pub const apps = [_]App{
     .{
         .slug = "frpd", .name = "FRPD (frpc)", .description = "frp 客户端常驻服务；本地地址需从容器网络可访问，令牌需与 FRPS 一致。", .category = "网络", .icon = "web", .compose = @embedFile("catalog/frpd.yml"),
         .params = &.{ .{ .key = "server_addr", .label = "服务端地址", .default = "host.docker.internal" }, .{ .key = "server_port", .label = "控制端口", .kind = .port, .default = "7000" }, .{ .key = "local_ip", .label = "本地服务地址", .default = "host.docker.internal" }, .{ .key = "local_port", .label = "本地服务端口", .kind = .port, .default = "80" }, .{ .key = "remote_port", .label = "服务端映射端口", .kind = .port, .default = "6000" }, .{ .key = "token", .label = "共享令牌", .kind = .password, .secret = true } },
+    },
+    .{
+        .slug = "rabbitmq", .name = "RabbitMQ", .description = "AMQP 消息队列，附带管理界面。", .category = "消息队列", .icon = "database", .compose = @embedFile("catalog/rabbitmq.yml"),
+        .params = &.{ .{ .key = "amqp_port", .label = "AMQP 端口", .kind = .port, .default = "5672" }, .{ .key = "management_port", .label = "管理界面端口", .kind = .port, .default = "15672" }, .{ .key = "user", .label = "默认用户", .default = "hampanel" }, .{ .key = "password", .label = "默认密码", .kind = .password, .secret = true } },
+    },
+    .{
+        .slug = "rocketmq", .name = "RocketMQ", .description = "单节点 NameServer 与 Broker；客户端需能访问 Broker 公布的主机地址。", .category = "消息队列", .icon = "database", .compose = @embedFile("catalog/rocketmq.yml"),
+        .params = &.{ .{ .key = "nameserver_port", .label = "NameServer 端口", .kind = .port, .default = "9876" }, .{ .key = "broker_port", .label = "Broker 端口", .kind = .port, .default = "10911" }, .{ .key = "broker_host", .label = "Broker 公布给客户端的主机", .default = "localhost" } },
+    },
+    .{
+        .slug = "mcsmanager-panel", .name = "MCSManager 面板", .description = "MCSManager 仅前端面板；守护进程需另行部署，并在面板中添加节点。", .category = "游戏", .icon = "tools", .compose = @embedFile("catalog/mcsmanager-panel.yml"),
+        .params = &.{ .{ .key = "port", .label = "面板端口", .kind = .port, .default = "23334" } },
+    },
+    .{
+        .slug = "pterodactyl", .name = "Pterodactyl 面板", .description = "游戏服务器管理面板，附带私有 MariaDB 与 Redis；Wings 需单独安装到节点。", .category = "游戏", .icon = "tools", .compose = @embedFile("catalog/pterodactyl.yml"),
+        .params = &.{ .{ .key = "panel_port", .label = "面板端口", .kind = .port, .default = "8085" }, .{ .key = "panel_host", .label = "面板访问主机", .default = "localhost" }, .{ .key = "admin_email", .label = "管理员邮箱", .default = "admin@example.com" }, .{ .key = "admin_user", .label = "管理员账号", .default = "admin" }, .{ .key = "admin_password", .label = "管理员密码", .kind = .password, .secret = true }, .{ .key = "db_password", .label = "数据库密码", .kind = .password, .secret = true }, .{ .key = "db_root_password", .label = "数据库 root 密码", .kind = .password, .secret = true } },
+    },
+    .{
+        .slug = "wireguard", .name = "WireGuard", .description = "WireGuard VPN 服务端；需要 TUN 与 NET_ADMIN，会改动宿主路由。", .category = "网络", .icon = "web", .compose = @embedFile("catalog/wireguard.yml"),
+        .params = &.{ .{ .key = "port", .label = "监听 UDP 端口", .kind = .port, .default = "51820" }, .{ .key = "server_url", .label = "客户端连接地址", .default = "auto" }, .{ .key = "peers", .label = "初始客户端数量", .default = "1" }, .{ .key = "peer_dns", .label = "客户端 DNS", .default = "auto" }, .{ .key = "internal_subnet", .label = "内部子网", .default = "10.13.13.0" }, .{ .key = "allowed_ips", .label = "客户端可访问网段", .default = "0.0.0.0/0" } },
+    },
+    .{
+        .slug = "openvpn-as", .name = "OpenVPN Access Server", .description = "带 Web 管理界面的 OpenVPN 服务端；未授权时限制 2 个并发连接。", .category = "网络", .icon = "web", .compose = @embedFile("catalog/openvpn-as.yml"),
+        .params = &.{ .{ .key = "admin_port", .label = "管理界面端口", .kind = .port, .default = "943" }, .{ .key = "web_port", .label = "HTTPS 端口", .kind = .port, .default = "443" }, .{ .key = "vpn_port", .label = "VPN UDP 端口", .kind = .port, .default = "1194" } },
     },
     .{
         .slug = "nacos", .name = "Nacos", .description = "单节点服务发现与配置中心；采用内嵌数据库，请初始化管理员凭据。", .category = "开发", .icon = "database", .compose = @embedFile("catalog/nacos.yml"),

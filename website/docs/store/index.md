@@ -39,6 +39,11 @@ Windows 受控端可在具备容器引擎时使用 Compose 应用。系统工具
 - **ComfyUI**：CPU 版，首次部署从官方源码构建，模型需自行导入。
 - **Act Runner**：挂载容器引擎 socket，等效授予宿主机控制权限。
 - **EasyTier**：使用宿主网络、TUN 与 `NET_ADMIN`，可能改写宿主路由。
+- **WireGuard**：需要 TUN、`NET_ADMIN` 与 `/lib/modules`，会改写宿主路由；客户端配置在容器日志与 `/config/peer*`。
+- **OpenVPN Access Server**：需要 TUN 与 `NET_ADMIN`；管理员 `openvpn` 的初始密码在容器日志中，未授权时限制 2 个并发连接。
+- **Pterodactyl 面板**：只部署面板与私有数据库，Wings 与游戏服务器需在节点上单独安装。
+- **MCSManager 面板**：只部署前端，守护进程需另行部署并在面板中添加节点。
+- **JuiceFS FUSE 挂载**：需要 `/dev/fuse` 与 `SYS_ADMIN`，并把挂载结果传播到宿主目录。
 
 完整清单见[应用目录](/store/catalog)。
 
