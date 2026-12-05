@@ -26,6 +26,10 @@ pub fn composePath(allocator: std.mem.Allocator, data_dir: []const u8, app: *con
     return compat.path.join(allocator, &.{ data_dir, "apps", app.slug, "compose.yml" });
 }
 
+fn projectName(allocator: std.mem.Allocator, app: *const catalog.App) ![]const u8 {
+    return std.fmt.allocPrint(allocator, "hampanel-{s}", .{app.slug});
+}
+
 pub fn installed(allocator: std.mem.Allocator, data_dir: []const u8, app: *const catalog.App) bool {
     const path = composePath(allocator, data_dir, app) catch return false;
     compat.cwd().access(path, .{}) catch return false;
@@ -50,7 +54,7 @@ fn composeArgs(
 ) ![]const []const u8 {
     const path = try composePath(allocator, data_dir, app);
     compat.cwd().access(path, .{}) catch return error.NotInstalled;
-    const project = try std.fmt.allocPrint(allocator, "hampanel-{s}", .{app.slug});
+    const project = try projectName(allocator, app);
 
     var argv = std.array_list.Managed([]const u8).init(allocator);
     try argv.appendSlice(try engine_mod.composeCommand(allocator, engine, socket));
@@ -69,7 +73,7 @@ fn composeArgs(
 pub fn status(allocator: std.mem.Allocator, engine: engine_mod.Engine, socket: []const u8, data_dir: []const u8, app: *const catalog.App) !Outcome {
     const argv = try composeArgs(allocator, engine, socket, data_dir, app, &.{"ps"});
     var result = engine_mod.run(allocator, engine, socket, argv, .{ .max_output = 2 * 1024 * 1024 }) catch return error.ComposeUnavailable;
-    return .{ .ok = result.ok(), .output = textOf(result) };
+    return .{ .ok = result.ok(), .output = try composeOutput(allocator, result, try projectName(allocator, app)) };
 }
 
 pub fn deploy(
@@ -141,7 +145,7 @@ pub fn deploy(
     // startup failed. Only report success when compose actually has a
     // running container; otherwise the app would look installed forever.
     var ok = result.ok();
-    var output = textOf(result);
+    var output = try composeOutput(allocator, result, try projectName(allocator, app));
     if (ok) {
         if (status(allocator, engine, socket, data_dir, app) catch null) |probe| {
             if (!probe.ok or std.mem.indexOf(u8, probe.output, "Up ") == null) {
@@ -466,4 +470,70 @@ fn randomPassword(allocator: std.mem.Allocator) ![]const u8 {
 fn textOf(result: exec.Result) []const u8 {
     if (result.stderr.len > 0) return result.stderr;
     return result.stdout;
+}
+
+// Compose providers split their report across both streams: container state
+// and names go to stdout, while podman-compose logs every command (including
+// the harmless `volume inspect` miss that precedes `volume create`) to stderr.
+// Both streams are needed to tell whether a deployment actually came up.
+fn composeOutput(allocator: std.mem.Allocator, result: exec.Result, project: []const u8) ![]const u8 {
+    const separator: []const u8 = if (result.stdout.len > 0 and result.stdout[result.stdout.len - 1] != '\n') "\n" else "";
+    const raw = try std.mem.concat(allocator, u8, &.{ result.stdout, separator, result.stderr });
+    defer allocator.free(raw);
+    var out = std.array_list.Managed(u8).init(allocator);
+    var wrote = false;
+    var lines = std.mem.splitScalar(u8, raw, '\n');
+    while (lines.next()) |line| {
+        if (volumeProbeNoise(line, project)) continue;
+        if (wrote) try out.append('\n');
+        try out.appendSlice(line);
+        wrote = true;
+    }
+    return out.toOwnedSlice();
+}
+
+// podman-compose probes named volumes with `volume inspect` before creating
+// them, so a missing volume prints `Error: ... no such volume <project>_<name>`
+// on a successful deploy. Never hide failures for other volumes.
+fn volumeProbeNoise(line: []const u8, project: []const u8) bool {
+    const trimmed = std.mem.trim(u8, line, " \t\r");
+    return std.mem.startsWith(u8, trimmed, "Error:") and
+        std.mem.indexOf(u8, trimmed, "no such volume") != null and
+        std.mem.indexOf(u8, trimmed, project) != null;
+}
+
+test "compose output keeps both streams and drops volume probe noise" {
+    const allocator = std.testing.allocator;
+    const stdout = try allocator.dupe(u8, "container-id\n");
+    defer allocator.free(stdout);
+    const stderr = try allocator.dupe(u8, "podman volume inspect hampanel-nginx_html || podman volume create hampanel-nginx_html\n" ++
+        "Error: inspecting object: no such volume hampanel-nginx_html\n" ++
+        "Error: no such volume hampanel-nginx_html\n" ++
+        "exit code: 0\n");
+    defer allocator.free(stderr);
+    const output = try composeOutput(
+        allocator,
+        .{ .stdout = stdout, .stderr = stderr, .exit_code = 0 },
+        "hampanel-nginx",
+    );
+    defer allocator.free(output);
+    try std.testing.expectEqualStrings(
+        "container-id\npodman volume inspect hampanel-nginx_html || podman volume create hampanel-nginx_html\nexit code: 0\n",
+        output,
+    );
+}
+
+test "compose output never hides failures for unrelated volumes" {
+    const allocator = std.testing.allocator;
+    const stdout = try allocator.dupe(u8, "");
+    defer allocator.free(stdout);
+    const stderr = try allocator.dupe(u8, "Error: no such volume external-data\n");
+    defer allocator.free(stderr);
+    const output = try composeOutput(
+        allocator,
+        .{ .stdout = stdout, .stderr = stderr, .exit_code = 1 },
+        "hampanel-nginx",
+    );
+    defer allocator.free(output);
+    try std.testing.expectEqualStrings("Error: no such volume external-data\n", output);
 }
