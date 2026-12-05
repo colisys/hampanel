@@ -22,6 +22,16 @@ class _Session extends ChangeNotifier implements PanelSession {
 class _Api implements ApiClient {
   final reads = <String>[];
   final terminals = <String?>[];
+  final items = <Map<String, dynamic>>[
+    {
+      'id': 'r-1',
+      'name': 'cache',
+      'engine': 'redis',
+      'mode': 'host',
+      'host': 'localhost',
+      'port': 6379,
+    },
+  ];
 
   @override
   Future<dynamic> getJson(
@@ -30,18 +40,7 @@ class _Api implements ApiClient {
     Duration? timeout,
   }) async {
     reads.add(path);
-    return <String, dynamic>{
-      'items': [
-        {
-          'id': 'r-1',
-          'name': 'cache',
-          'engine': 'redis',
-          'mode': 'host',
-          'host': 'localhost',
-          'port': 6379,
-        },
-      ],
-    };
+    return <String, dynamic>{'items': items};
   }
 
   @override
@@ -152,5 +151,52 @@ void main() {
     expect(find.byType(TerminalView), findsOneWidget);
     expect(api.terminals, ['r-1']);
     expect(api.reads, ['/api/v1/databases/instances']);
+  });
+
+  testWidgets('empty instance list uses the shared empty state', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final session = _Session();
+    (session.api as _Api).items.clear();
+    await tester.pumpWidget(
+      PanelScope(
+        session: session,
+        child: const MaterialApp(home: Scaffold(body: DatabasesPage())),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(EmptyState), findsOneWidget);
+    expect(find.text('还没有数据库实例'), findsOneWidget);
+    expect(
+      find.text('登记一个 MySQL、PostgreSQL、Redis 或 SQLite 实例，由面板管理连接与备份。'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('filtered engine shows the category empty state', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final session = _Session();
+    await tester.pumpWidget(
+      PanelScope(
+        session: session,
+        child: const MaterialApp(home: Scaffold(body: DatabasesPage())),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(SubNavMenu));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('MySQL').last);
+    await tester.pumpAndSettle();
+    expect(find.byType(EmptyState), findsOneWidget);
+    expect(find.text('该分类下没有数据库实例'), findsOneWidget);
+    expect(find.text('切换到「全部」查看其它引擎。'), findsOneWidget);
+    expect(find.text('cache'), findsNothing);
   });
 }

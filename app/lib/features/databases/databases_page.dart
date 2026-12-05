@@ -230,15 +230,6 @@ class _DatabasesPageState extends State<DatabasesPage> {
   );
 
   List<Widget> instances(_Json data) => [
-    if ((data['items'] as List).isEmpty)
-      const ListTile(title: Text('暂无实例，请先登记数据库连接。'))
-    else if (_engineFilter.isNotEmpty &&
-        !(data['items'] as List).any((item) => item['engine'] == _engineFilter))
-      ListTile(
-        title: Text(
-          '暂无 ${engineLabels[_engineFilter] ?? _engineFilter} 实例；可切换到「全部」查看其它引擎。',
-        ),
-      ),
     for (final item in (data['items'] as List).cast<_Json>())
       if (_engineFilter.isEmpty || item['engine'] == _engineFilter)
         ListTile(
@@ -526,8 +517,23 @@ class _DatabasesPageState extends State<DatabasesPage> {
         );
       }
       final data = state.requireData;
-      if (instance == null && _engineFilter == 'GraphQL') {
-        return _graphqlConsole((data['items'] as List).cast<_Json>());
+      if (instance == null) {
+        if (_engineFilter == 'GraphQL') {
+          return _graphqlConsole((data['items'] as List).cast<_Json>());
+        }
+        final items = (data['items'] as List).cast<_Json>();
+        final empty = _engineFilter.isEmpty
+            ? items.isEmpty
+            : !items.any((item) => item['engine'] == _engineFilter);
+        if (empty) {
+          return EmptyState(
+            icon: Icons.storage_outlined,
+            title: items.isEmpty ? '还没有数据库实例' : '该分类下没有数据库实例',
+            message: items.isEmpty
+                ? '登记一个 MySQL、PostgreSQL、Redis 或 SQLite 实例，由面板管理连接与备份。'
+                : '切换到「全部」查看其它引擎。',
+          );
+        }
       }
       final list = ListView(
         key: ValueKey((instance?['id'], database, _engineFilter)),
