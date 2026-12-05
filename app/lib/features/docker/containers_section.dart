@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api_client.dart';
 import '../../core/models/docker.dart';
 import '../../core/session.dart';
+import '../../ui/form_page.dart';
 import '../../ui/theme.dart';
 import '../../ui/layout.dart';
 import '../../ui/widgets.dart';
@@ -95,11 +96,12 @@ class _ContainersSectionState extends State<ContainersSection> {
   }
 
   Future<void> _create() async {
-    final created = await showDialog<bool>(
-      context: context,
-      builder: (context) => ContainerEditorDialog(api: _api),
+    final api = _api;
+    final created = await pushFormPage<bool>(
+      context,
+      (_) => ContainerEditorPage(api: api),
     );
-    if (created == true) {
+    if (mounted && created == true) {
       _toast('容器已创建');
       await _load();
     }
@@ -119,31 +121,31 @@ class _ContainersSectionState extends State<ContainersSection> {
   }
 
   Future<void> _note(DockerContainer container) async {
-    final note = await textInputDialog(
+    final note = await textInputPage(
       context,
       title: '备注 · ${container.name}',
       label: '备注',
       initial: container.note,
       multiline: true,
     );
-    if (note == null) return;
+    if (note == null || !mounted) return;
     try {
       await _api.putJson(
         '/api/v1/docker/notes/${container.name}',
         <String, dynamic>{'note': note},
       );
-      await _load();
+      if (mounted) await _load();
     } catch (error) {
       _toast(describeError(error));
     }
   }
 
   Future<void> _commit(DockerContainer container) async {
-    final reference = await showDialog<({String repository, String tag})>(
-      context: context,
-      builder: (context) => const _CommitDialog(),
+    final reference = await pushFormPage<({String repository, String tag})>(
+      context,
+      (_) => const _CommitPage(),
     );
-    if (reference == null) return;
+    if (reference == null || !mounted) return;
     try {
       final json = await _api.postJson(
         '/api/v1/docker/containers/${container.id}/commit',
@@ -518,17 +520,17 @@ class _Field extends StatelessWidget {
   }
 }
 
-class ContainerEditorDialog extends StatefulWidget {
-  const ContainerEditorDialog({super.key, required this.api, this.detail});
+class ContainerEditorPage extends StatefulWidget {
+  const ContainerEditorPage({super.key, required this.api, this.detail});
 
   final ApiClient api;
   final DockerContainerDetail? detail;
 
   @override
-  State<ContainerEditorDialog> createState() => _ContainerEditorDialogState();
+  State<ContainerEditorPage> createState() => _ContainerEditorPageState();
 }
 
-class _ContainerEditorDialogState extends State<ContainerEditorDialog> {
+class _ContainerEditorPageState extends State<ContainerEditorPage> {
   late final TextEditingController _name;
   late final TextEditingController _image;
   late final TextEditingController _command;
@@ -608,13 +610,13 @@ class _ContainerEditorDialogState extends State<ContainerEditorDialog> {
   }
 
   Future<void> _appendMount(String source) async {
-    final destination = await textInputDialog(
+    final destination = await textInputPage(
       context,
       title: '挂载到容器的哪个路径？',
       label: '容器内路径',
       initial: '/data',
     );
-    if (destination == null || destination.trim().isEmpty) return;
+    if (!mounted || destination == null || destination.trim().isEmpty) return;
     final line = '$source:${destination.trim()}';
     setState(() {
       _mounts.text = _mounts.text.trim().isEmpty
@@ -665,6 +667,7 @@ class _ContainerEditorDialogState extends State<ContainerEditorDialog> {
   }
 
   Future<void> _submit() async {
+    if (_saving) return;
     if (_name.text.trim().isEmpty || _image.text.trim().isEmpty) {
       setState(() => _error = '名称和镜像不能为空');
       return;
@@ -683,7 +686,7 @@ class _ContainerEditorDialogState extends State<ContainerEditorDialog> {
         confirmLabel: '重建',
         danger: true,
       );
-      if (!ok) return;
+      if (!ok || !mounted) return;
     }
     setState(() {
       _saving = true;
@@ -735,153 +738,10 @@ class _ContainerEditorDialogState extends State<ContainerEditorDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    return FormPage(
       title: Text(_editing ? '编辑容器配置' : '创建容器'),
-      content: DialogBody(
-        maxWidth: 640,
-        maxHeight: 620,
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (!_editing)
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    for (final preset in const [
-                      'alpine:latest',
-                      'busybox:latest',
-                      'debian:stable-slim',
-                      'ubuntu:latest',
-                    ])
-                      ActionChip(
-                        label: Text(preset),
-                        onPressed: () => setState(() {
-                          _image.text = preset;
-                          if (_name.text.isEmpty) {
-                            _name.text = preset.split(':').first;
-                          }
-                        }),
-                      ),
-                  ],
-                ),
-              if (!_editing) const SizedBox(height: 12),
-              TextField(
-                controller: _name,
-                decoration: const InputDecoration(labelText: '容器名称'),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _image,
-                decoration: const InputDecoration(
-                  labelText: '镜像',
-                  hintText: 'nginx:alpine',
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _command,
-                decoration: const InputDecoration(
-                  labelText: '命令（可选）',
-                  hintText: 'sh -c "echo hello"',
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _env,
-                minLines: 2,
-                maxLines: 6,
-                decoration: const InputDecoration(
-                  labelText: '环境变量（每行 KEY=VALUE）',
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _ports,
-                minLines: 2,
-                maxLines: 6,
-                decoration: const InputDecoration(
-                  labelText: '端口映射（每行 8080:80）',
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _mounts,
-                minLines: 2,
-                maxLines: 6,
-                decoration: const InputDecoration(
-                  labelText: '挂载（每行 /host:/container 或 volume:/container）',
-                ),
-              ),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  TextButton.icon(
-                    onPressed: _addHostDirectoryMount,
-                    icon: const Icon(Icons.folder_open_outlined, size: 15),
-                    label: const Text('选择主机目录'),
-                  ),
-                  TextButton.icon(
-                    onPressed: _addVolumeMount,
-                    icon: const Icon(Icons.save_outlined, size: 15),
-                    label: const Text('选择存储卷'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              FormRow(
-                children: [
-                  TextField(
-                    controller: _restart,
-                    decoration: const InputDecoration(
-                      labelText: '重启策略',
-                      hintText: 'no / always / on-failure:3',
-                    ),
-                  ),
-                  TextField(
-                    controller: _network,
-                    decoration: const InputDecoration(labelText: '网络（可选）'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _labels,
-                minLines: 2,
-                maxLines: 5,
-                decoration: const InputDecoration(
-                  labelText: '标签（每行 KEY=VALUE）',
-                ),
-              ),
-              const SizedBox(height: 10),
-              FormRow(
-                children: [
-                  TextField(
-                    controller: _cpus,
-                    decoration: const InputDecoration(
-                      labelText: 'CPU 限制（核，可选）',
-                    ),
-                  ),
-                  TextField(
-                    controller: _memory,
-                    decoration: const InputDecoration(labelText: '内存限制（MB，可选）'),
-                  ),
-                ],
-              ),
-              if (_error != null) ...[
-                const SizedBox(height: 12),
-                Text(
-                  _error!,
-                  style: TextStyle(fontSize: 12, color: hampanelDanger),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
+      maxWidth: 640,
+      busy: _saving,
       actions: [
         TextButton(
           onPressed: _saving ? null : () => Navigator.pop(context),
@@ -892,18 +752,149 @@ class _ContainerEditorDialogState extends State<ContainerEditorDialog> {
           child: Text(_saving ? '保存中…' : (_editing ? '重建' : '创建')),
         ),
       ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (!_editing)
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                for (final preset in const [
+                  'alpine:latest',
+                  'busybox:latest',
+                  'debian:stable-slim',
+                  'ubuntu:latest',
+                ])
+                  ActionChip(
+                    label: Text(preset),
+                    onPressed: () => setState(() {
+                      _image.text = preset;
+                      if (_name.text.isEmpty) {
+                        _name.text = preset.split(':').first;
+                      }
+                    }),
+                  ),
+              ],
+            ),
+          if (!_editing) const SizedBox(height: 12),
+          TextField(
+            controller: _name,
+            decoration: const InputDecoration(labelText: '容器名称'),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _image,
+            decoration: const InputDecoration(
+              labelText: '镜像',
+              hintText: 'nginx:alpine',
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _command,
+            decoration: const InputDecoration(
+              labelText: '命令（可选）',
+              hintText: 'sh -c "echo hello"',
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _env,
+            minLines: 2,
+            maxLines: 6,
+            decoration: const InputDecoration(labelText: '环境变量（每行 KEY=VALUE）'),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _ports,
+            minLines: 2,
+            maxLines: 6,
+            decoration: const InputDecoration(labelText: '端口映射（每行 8080:80）'),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _mounts,
+            minLines: 2,
+            maxLines: 6,
+            decoration: const InputDecoration(
+              labelText: '挂载（每行 /host:/container 或 volume:/container）',
+            ),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              TextButton.icon(
+                onPressed: _addHostDirectoryMount,
+                icon: const Icon(Icons.folder_open_outlined, size: 15),
+                label: const Text('选择主机目录'),
+              ),
+              TextButton.icon(
+                onPressed: _addVolumeMount,
+                icon: const Icon(Icons.save_outlined, size: 15),
+                label: const Text('选择存储卷'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          FormRow(
+            children: [
+              TextField(
+                controller: _restart,
+                decoration: const InputDecoration(
+                  labelText: '重启策略',
+                  hintText: 'no / always / on-failure:3',
+                ),
+              ),
+              TextField(
+                controller: _network,
+                decoration: const InputDecoration(labelText: '网络（可选）'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _labels,
+            minLines: 2,
+            maxLines: 5,
+            decoration: const InputDecoration(labelText: '标签（每行 KEY=VALUE）'),
+          ),
+          const SizedBox(height: 10),
+          FormRow(
+            children: [
+              TextField(
+                controller: _cpus,
+                decoration: const InputDecoration(labelText: 'CPU 限制（核，可选）'),
+              ),
+              TextField(
+                controller: _memory,
+                decoration: const InputDecoration(labelText: '内存限制（MB，可选）'),
+              ),
+            ],
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 12),
+            Text(
+              _error!,
+              style: TextStyle(fontSize: 12, color: hampanelDanger),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
 
-class _CommitDialog extends StatefulWidget {
-  const _CommitDialog();
+class _CommitPage extends StatefulWidget {
+  const _CommitPage();
 
   @override
-  State<_CommitDialog> createState() => _CommitDialogState();
+  State<_CommitPage> createState() => _CommitPageState();
 }
 
-class _CommitDialogState extends State<_CommitDialog> {
+class _CommitPageState extends State<_CommitPage> {
   final _repository = TextEditingController();
   final _tag = TextEditingController(text: 'latest');
 
@@ -916,28 +907,9 @@ class _CommitDialogState extends State<_CommitDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    return FormPage(
       title: const Text('导出为镜像'),
-      content: DialogBody(
-        maxWidth: 420,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: _repository,
-              decoration: const InputDecoration(
-                labelText: '仓库',
-                hintText: 'hampanel/my-image',
-              ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _tag,
-              decoration: const InputDecoration(labelText: '标签'),
-            ),
-          ],
-        ),
-      ),
+      maxWidth: 480,
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
@@ -961,6 +933,23 @@ class _CommitDialogState extends State<_CommitDialog> {
           child: const Text('提交'),
         ),
       ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _repository,
+            decoration: const InputDecoration(
+              labelText: '仓库',
+              hintText: 'hampanel/my-image',
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _tag,
+            decoration: const InputDecoration(labelText: '标签'),
+          ),
+        ],
+      ),
     );
   }
 }

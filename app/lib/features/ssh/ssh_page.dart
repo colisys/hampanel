@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../ui/form_page.dart';
+
 import '../../core/api_client.dart';
 import '../../core/models/ssh_logs.dart';
 import '../../core/models/ssh_status.dart';
@@ -173,31 +175,11 @@ class _SshPageState extends State<SshPage> {
   Future<void> _addKey() async {
     final keyController = TextEditingController();
     final commentController = TextEditingController();
-    final submitted = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
+    final submitted = await pushFormPage<bool>(
+      context,
+      (context) => FormPage(
         title: const Text('添加 SSH 公钥'),
-        content: DialogBody(
-          maxWidth: 620,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: keyController,
-                maxLines: 4,
-                decoration: const InputDecoration(
-                  labelText: '公钥',
-                  hintText: 'ssh-ed25519 AAAA... user@host',
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: commentController,
-                decoration: const InputDecoration(labelText: '备注（可选）'),
-              ),
-            ],
-          ),
-        ),
+        maxWidth: 620,
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -208,10 +190,28 @@ class _SshPageState extends State<SshPage> {
             child: const Text('添加'),
           ),
         ],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: keyController,
+              maxLines: 4,
+              decoration: const InputDecoration(
+                labelText: '公钥',
+                hintText: 'ssh-ed25519 AAAA... user@host',
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: commentController,
+              decoration: const InputDecoration(labelText: '备注（可选）'),
+            ),
+          ],
+        ),
       ),
     );
 
-    if (submitted == true) {
+    if (submitted == true && mounted) {
       try {
         final json = await _api.postJson('/api/v1/ssh/keys', {
           'user': _userController.text.trim(),
@@ -492,9 +492,11 @@ class _SshPageState extends State<SshPage> {
             IconButton(
               tooltip: 'SSH 蜜罐管理',
               icon: const Icon(Icons.hive_outlined),
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                builder: (_) => const HoneypotPage(initialMode: 'ssh'),
-              )),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const HoneypotPage(initialMode: 'ssh'),
+                ),
+              ),
             ),
             PageRefreshButton(onPressed: _loadStatus),
           ],

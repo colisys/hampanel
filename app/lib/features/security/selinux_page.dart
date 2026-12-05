@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_client.dart';
 import '../../core/session.dart';
+import '../../ui/form_page.dart';
 import '../../ui/layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
@@ -77,9 +78,11 @@ class _SelinuxPageState extends State<SelinuxPage>
       );
       if (!mounted) return;
       showAppSnackBar(context, SnackBar(content: Text('已提交任务：${task.title}')));
-      unawaited(center.waitFor(task.id).then((_) {
-        if (mounted) _load();
-      }));
+      unawaited(
+        center.waitFor(task.id).then((_) {
+          if (mounted) _load();
+        }),
+      );
     } catch (error) {
       if (!mounted) return;
       showAppSnackBar(context, SnackBar(content: Text(describeError(error))));
@@ -101,66 +104,22 @@ class _SelinuxPageState extends State<SelinuxPage>
       await _load();
     } catch (error) {
       if (!mounted) return;
-      showAppSnackBar(
-        context,
-        SnackBar(content: Text(describeError(error))),
-      );
+      showAppSnackBar(context, SnackBar(content: Text(describeError(error))));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _editContext({Map<String, dynamic>? current}) async {
-    final path = TextEditingController(text: current?['path'] as String? ?? '');
-    final type = TextEditingController(text: current?['kind'] as String? ?? '');
+    var path = current?['path'] as String? ?? '';
+    var type = current?['kind'] as String? ?? '';
     var fileType = current?['file_type'] as String? ?? 'all files';
-    final result = await showDialog<Map<String, String>>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setLocal) => AlertDialog(
+    final result = await pushFormPage<Map<String, String>>(
+      context,
+      (context) => StatefulBuilder(
+        builder: (context, setLocal) => FormPage(
           title: Text(current == null ? '添加文件上下文' : '编辑文件上下文'),
-          content: SizedBox(
-            width: 460,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '路径可使用正则，例如 /var/www(/.*)?。保存后会执行 restorecon -R '
-                  '重打标签。编辑已有规则时先删除再添加。',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: hampanelMuted,
-                    height: 1.5,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: path,
-                  decoration: const InputDecoration(labelText: '路径表达式'),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: type,
-                  decoration: const InputDecoration(
-                    labelText: 'SELinux 类型',
-                    hintText: 'httpd_sys_content_t',
-                  ),
-                ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<String>(
-                  initialValue: fileType,
-                  decoration: const InputDecoration(labelText: '对象类别'),
-                  items: const [
-                    DropdownMenuItem(value: 'all files', child: Text('all files')),
-                    DropdownMenuItem(value: 'regular file', child: Text('regular file')),
-                    DropdownMenuItem(value: 'directory', child: Text('directory')),
-                  ],
-                  onChanged: (value) => setLocal(() => fileType = value ?? 'all files'),
-                ),
-              ],
-            ),
-          ),
+          maxWidth: 460,
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
@@ -168,18 +127,67 @@ class _SelinuxPageState extends State<SelinuxPage>
             ),
             FilledButton(
               onPressed: () => Navigator.of(context).pop({
-                'path': path.text.trim(),
-                'kind': type.text.trim(),
+                'path': path.trim(),
+                'kind': type.trim(),
                 'file_type': fileType,
               }),
               child: const Text('保存'),
             ),
           ],
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '路径可使用正则，例如 /var/www(/.*)?。保存后会执行 restorecon -R '
+                '重打标签。编辑已有规则时先删除再添加。',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: hampanelMuted,
+                  height: 1.5,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                initialValue: path,
+                onChanged: (value) => path = value,
+                decoration: const InputDecoration(labelText: '路径表达式'),
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                initialValue: type,
+                onChanged: (value) => type = value,
+                decoration: const InputDecoration(
+                  labelText: 'SELinux 类型',
+                  hintText: 'httpd_sys_content_t',
+                ),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                initialValue: fileType,
+                decoration: const InputDecoration(labelText: '对象类别'),
+                items: const [
+                  DropdownMenuItem(
+                    value: 'all files',
+                    child: Text('all files'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'regular file',
+                    child: Text('regular file'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'directory',
+                    child: Text('directory'),
+                  ),
+                ],
+                onChanged: (value) =>
+                    setLocal(() => fileType = value ?? 'all files'),
+              ),
+            ],
+          ),
         ),
       ),
     );
-    path.dispose();
-    type.dispose();
     if (result == null || !mounted) return;
     if (current != null) {
       await _post('/api/v1/security/selinux/context', {
@@ -195,58 +203,15 @@ class _SelinuxPageState extends State<SelinuxPage>
   }
 
   Future<void> _editPort() async {
-    final port = TextEditingController();
-    final type = TextEditingController();
+    var port = '';
+    var type = '';
     var protocol = 'tcp';
-    final result = await showDialog<Map<String, Object>>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setLocal) => AlertDialog(
+    final result = await pushFormPage<Map<String, Object>>(
+      context,
+      (context) => StatefulBuilder(
+        builder: (context, setLocal) => FormPage(
           title: const Text('添加端口标签'),
-          content: SizedBox(
-            width: 420,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '把端口绑定到 SELinux 类型，例如 http_port_t。未绑定的端口会被'
-                  '服务进程拒绝绑定。',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: hampanelMuted,
-                    height: 1.5,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: port,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: '端口'),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: type,
-                  decoration: const InputDecoration(
-                    labelText: 'SELinux 类型',
-                    hintText: 'http_port_t',
-                  ),
-                ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<String>(
-                  initialValue: protocol,
-                  decoration: const InputDecoration(labelText: '协议'),
-                  items: const [
-                    DropdownMenuItem(value: 'tcp', child: Text('tcp')),
-                    DropdownMenuItem(value: 'udp', child: Text('udp')),
-                    DropdownMenuItem(value: 'sctp', child: Text('sctp')),
-                    DropdownMenuItem(value: 'dccp', child: Text('dccp')),
-                  ],
-                  onChanged: (value) => setLocal(() => protocol = value ?? 'tcp'),
-                ),
-              ],
-            ),
-          ),
+          maxWidth: 420,
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
@@ -254,19 +219,59 @@ class _SelinuxPageState extends State<SelinuxPage>
             ),
             FilledButton(
               onPressed: () => Navigator.of(context).pop({
-                'port': int.tryParse(port.text.trim()) ?? 0,
+                'port': int.tryParse(port.trim()) ?? 0,
                 'protocol': protocol,
-                'kind': type.text.trim(),
+                'kind': type.trim(),
                 'remove': false,
               }),
               child: const Text('保存'),
             ),
           ],
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '把端口绑定到 SELinux 类型，例如 http_port_t。未绑定的端口会被'
+                '服务进程拒绝绑定。',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: hampanelMuted,
+                  height: 1.5,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                onChanged: (value) => port = value,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: '端口'),
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                initialValue: type,
+                onChanged: (value) => type = value,
+                decoration: const InputDecoration(
+                  labelText: 'SELinux 类型',
+                  hintText: 'http_port_t',
+                ),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                initialValue: protocol,
+                decoration: const InputDecoration(labelText: '协议'),
+                items: const [
+                  DropdownMenuItem(value: 'tcp', child: Text('tcp')),
+                  DropdownMenuItem(value: 'udp', child: Text('udp')),
+                  DropdownMenuItem(value: 'sctp', child: Text('sctp')),
+                  DropdownMenuItem(value: 'dccp', child: Text('dccp')),
+                ],
+                onChanged: (value) => setLocal(() => protocol = value ?? 'tcp'),
+              ),
+            ],
+          ),
         ),
       ),
     );
-    port.dispose();
-    type.dispose();
     if (result == null || !mounted) return;
     await _post('/api/v1/security/selinux/port', result);
   }
@@ -290,9 +295,11 @@ class _SelinuxPageState extends State<SelinuxPage>
         .toList();
     final contexts = ((status['contexts'] as List<dynamic>?) ?? const [])
         .whereType<Map<String, dynamic>>()
-        .where((entry) =>
-            _matches(entry['path'] as String? ?? '') ||
-            _matches(entry['kind'] as String? ?? ''))
+        .where(
+          (entry) =>
+              _matches(entry['path'] as String? ?? '') ||
+              _matches(entry['kind'] as String? ?? ''),
+        )
         .toList();
     final ports = ((status['ports'] as List<dynamic>?) ?? const [])
         .whereType<Map<String, dynamic>>()
@@ -455,10 +462,7 @@ class _SelinuxPageState extends State<SelinuxPage>
               const SizedBox(height: 8),
               _row('受管路径规则', '$managedPaths 条'),
               if (totalPaths > 0) _row('应覆盖路径', '$totalPaths 条'),
-              _row(
-                '重启与关机',
-                rebootAllowed ? '允许' : '已禁止',
-              ),
+              _row('重启与关机', rebootAllowed ? '允许' : '已禁止'),
               if (!rebootAllowed)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
@@ -485,7 +489,11 @@ class _SelinuxPageState extends State<SelinuxPage>
               Text(
                 '会为面板自身路径（配置、数据、日志、unit）与容器存储写入规则，'
                 '并跳过容器存储做一次重打标签。在大型磁盘上需要数分钟。',
-                style: TextStyle(fontSize: 11, color: hampanelMuted, height: 1.5),
+                style: TextStyle(
+                  fontSize: 11,
+                  color: hampanelMuted,
+                  height: 1.5,
+                ),
               ),
             ],
           ),
@@ -519,16 +527,23 @@ class _SelinuxPageState extends State<SelinuxPage>
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  for (final mode in const ['enforcing', 'permissive', 'disabled'])
+                  for (final mode in const [
+                    'enforcing',
+                    'permissive',
+                    'disabled',
+                  ])
                     OutlinedButton(
                       // enforcing is only offered once the relabel marker
                       // exists; the backend refuses it anyway (409
                       // RelabelRequired), so the UI must not pretend otherwise.
-                      onPressed: _busy ||
+                      onPressed:
+                          _busy ||
                               !tooling ||
                               (mode == 'enforcing' && !relabelled)
                           ? null
-                          : () => _post('/api/v1/security/selinux/mode', {'mode': mode}),
+                          : () => _post('/api/v1/security/selinux/mode', {
+                              'mode': mode,
+                            }),
                       child: Text(mode),
                     ),
                 ],
@@ -665,7 +680,10 @@ class _SelinuxPageState extends State<SelinuxPage>
                                         '/api/v1/security/selinux/context',
                                         {...entry, 'remove': true},
                                       ),
-                                icon: const Icon(Icons.delete_outline, size: 18),
+                                icon: const Icon(
+                                  Icons.delete_outline,
+                                  size: 18,
+                                ),
                               ),
                           ],
                         ),
@@ -723,7 +741,10 @@ class _SelinuxPageState extends State<SelinuxPage>
                                         '/api/v1/security/selinux/port',
                                         {...entry, 'remove': true},
                                       ),
-                                icon: const Icon(Icons.delete_outline, size: 18),
+                                icon: const Icon(
+                                  Icons.delete_outline,
+                                  size: 18,
+                                ),
                               ),
                           ],
                         ),
@@ -737,9 +758,7 @@ class _SelinuxPageState extends State<SelinuxPage>
 
   Widget _denialsTab(List<Map<String, dynamic>> denials) {
     if (denials.isEmpty) {
-      return _empty(
-        '最近没有 AVC 拒绝记录。若刚修改了策略，可在此确认是否仍有阻挡。',
-      );
+      return _empty('最近没有 AVC 拒绝记录。若刚修改了策略，可在此确认是否仍有阻挡。');
     }
     return ListView.builder(
       padding: pageContentPadding(context),
@@ -797,9 +816,7 @@ class _SelinuxPageState extends State<SelinuxPage>
               style: TextStyle(fontSize: 12, color: hampanelMuted),
             ),
           ),
-          Expanded(
-            child: Text(value, style: const TextStyle(fontSize: 12)),
-          ),
+          Expanded(child: Text(value, style: const TextStyle(fontSize: 12))),
         ],
       ),
     );

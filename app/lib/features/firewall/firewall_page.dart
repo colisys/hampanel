@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api_client.dart';
 import '../../core/models/firewall.dart';
 import '../../core/session.dart';
+import '../../ui/form_page.dart';
 import '../../ui/layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
@@ -49,56 +50,17 @@ class _FirewallPageState extends State<FirewallPage> {
   }
 
   Future<void> _addRule() async {
-    final portController = TextEditingController();
-    final fromController = TextEditingController();
-    final commentController = TextEditingController();
+    var port = '';
+    var from = '';
+    var comment = '';
     var action = 'allow';
 
-    final submitted = await showDialog<bool>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
+    final submitted = await pushFormPage<bool>(
+      context,
+      (context) => StatefulBuilder(
+        builder: (context, setDialogState) => FormPage(
           title: const Text('新增防火墙规则'),
-          content: DialogBody(
-            maxWidth: 480,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<String>(
-                  initialValue: action,
-                  decoration: const InputDecoration(labelText: '动作'),
-                  items: const [
-                    DropdownMenuItem(value: 'allow', child: Text('允许')),
-                    DropdownMenuItem(value: 'deny', child: Text('拒绝')),
-                    DropdownMenuItem(value: 'limit', child: Text('限速')),
-                  ],
-                  onChanged: (value) =>
-                      setDialogState(() => action = value ?? 'allow'),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: portController,
-                  decoration: const InputDecoration(
-                    labelText: '端口',
-                    hintText: '80 或 443/tcp',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: fromController,
-                  decoration: const InputDecoration(
-                    labelText: '来源（可选）',
-                    hintText: '10.0.0.0/8',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: commentController,
-                  decoration: const InputDecoration(labelText: '备注（可选）'),
-                ),
-              ],
-            ),
-          ),
+          maxWidth: 480,
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -109,27 +71,60 @@ class _FirewallPageState extends State<FirewallPage> {
               child: const Text('添加'),
             ),
           ],
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<String>(
+                initialValue: action,
+                decoration: const InputDecoration(labelText: '动作'),
+                items: const [
+                  DropdownMenuItem(value: 'allow', child: Text('允许')),
+                  DropdownMenuItem(value: 'deny', child: Text('拒绝')),
+                  DropdownMenuItem(value: 'limit', child: Text('限速')),
+                ],
+                onChanged: (value) =>
+                    setDialogState(() => action = value ?? 'allow'),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                onChanged: (value) => port = value,
+                decoration: const InputDecoration(
+                  labelText: '端口',
+                  hintText: '80 或 443/tcp',
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                onChanged: (value) => from = value,
+                decoration: const InputDecoration(
+                  labelText: '来源（可选）',
+                  hintText: '10.0.0.0/8',
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                onChanged: (value) => comment = value,
+                decoration: const InputDecoration(labelText: '备注（可选）'),
+              ),
+            ],
+          ),
         ),
       ),
     );
 
-    if (submitted == true) {
+    if (submitted == true && mounted) {
       try {
         await _api.postJson('/api/v1/firewall/rules', {
           'action': action,
-          'port': portController.text.trim(),
-          'from': fromController.text.trim(),
-          'comment': commentController.text.trim(),
+          'port': port.trim(),
+          'from': from.trim(),
+          'comment': comment.trim(),
         });
-        await _load();
+        if (mounted) await _load();
       } catch (error) {
         _toast(describeError(error));
       }
     }
-
-    portController.dispose();
-    fromController.dispose();
-    commentController.dispose();
   }
 
   Future<void> _deleteRule(FirewallRule rule) async {

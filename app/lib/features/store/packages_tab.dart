@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api_client.dart';
 import '../../core/models/package_tool.dart';
 import '../../core/session.dart';
+import '../../ui/form_page.dart';
 import '../../ui/theme.dart';
 import '../../ui/layout.dart';
 import '../../ui/widgets.dart';
@@ -87,7 +88,7 @@ class _PackagesTabState extends State<PackagesTab> {
   }
 
   Future<void> _installCustom() async {
-    final name = await textInputDialog(
+    final name = await textInputPage(
       context,
       title: '安装自定义软件包',
       label: '包名（来自系统软件源）',

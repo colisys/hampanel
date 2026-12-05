@@ -6,6 +6,7 @@ import '../../core/api_client.dart';
 import '../../core/models/runtime_env.dart';
 import '../../core/session.dart';
 import '../../ui/code_editor.dart';
+import '../../ui/form_page.dart';
 import '../../ui/layout.dart';
 import '../../ui/log_page.dart';
 import '../../ui/theme.dart';
@@ -67,17 +68,11 @@ class _RuntimesPageState extends State<RuntimesPage> {
   Future<void> _create() async {
     final catalog = _catalog;
     if (catalog == null) return;
-    final compact = MediaQuery.sizeOf(context).width < 720;
-    final request = compact
-        ? await Navigator.of(context).push<Map<String, dynamic>>(
-            MaterialPageRoute(
-              builder: (_) => CreateRuntimePage(api: _api, catalog: catalog),
-            ),
-          )
-        : await showDialog<Map<String, dynamic>>(
-            context: context,
-            builder: (_) => _CreateRuntimeDialog(api: _api, catalog: catalog),
-          );
+    final api = _api;
+    final request = await pushFormPage<Map<String, dynamic>>(
+      context,
+      (_) => CreateRuntimePage(api: api, catalog: catalog),
+    );
     if (request == null) return;
     if (!mounted) return;
     setState(() => _busy = true);
@@ -90,9 +85,11 @@ class _RuntimesPageState extends State<RuntimesPage> {
       );
       if (!mounted) return;
       _toast('已提交任务：${task.title}');
-      unawaited(center.waitFor(task.id).then((_) {
-        if (mounted) _load();
-      }));
+      unawaited(
+        center.waitFor(task.id).then((_) {
+          if (mounted) _load();
+        }),
+      );
     } catch (error) {
       _toast(describeError(error));
     } finally {
@@ -111,9 +108,11 @@ class _RuntimesPageState extends State<RuntimesPage> {
       );
       if (!mounted) return;
       _toast('已提交任务：${task.title}');
-      unawaited(center.waitFor(task.id).then((_) {
-        if (mounted) _load();
-      }));
+      unawaited(
+        center.waitFor(task.id).then((_) {
+          if (mounted) _load();
+        }),
+      );
     } catch (error) {
       _toast(describeError(error));
     } finally {
@@ -141,9 +140,11 @@ class _RuntimesPageState extends State<RuntimesPage> {
       );
       if (!mounted) return;
       _toast('已提交任务：${task.title}');
-      unawaited(center.waitFor(task.id).then((_) {
-        if (mounted) _load();
-      }));
+      unawaited(
+        center.waitFor(task.id).then((_) {
+          if (mounted) _load();
+        }),
+      );
     } catch (error) {
       _toast(describeError(error));
     } finally {
@@ -152,9 +153,9 @@ class _RuntimesPageState extends State<RuntimesPage> {
   }
 
   Future<void> _manage(RuntimeEnvironment env) async {
-    await showDialog<void>(
-      context: context,
-      builder: (_) => _EnvironmentDetailDialog(
+    await pushFormPage<void>(
+      context,
+      (_) => _EnvironmentDetailPage(
         api: _api,
         env: env,
         preset: _catalog?.presetById(env.runtime),
@@ -192,9 +193,9 @@ class _RuntimesPageState extends State<RuntimesPage> {
               .map(RuntimeConfigFile.fromJson)
               .toList();
       if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (_) => _ConfigDialog(api: _api, env: env, files: files),
+      await pushFormPage<void>(
+        context,
+        (_) => _ConfigPage(api: _api, env: env, files: files),
       );
     } catch (error) {
       _toast(describeError(error));
@@ -204,9 +205,9 @@ class _RuntimesPageState extends State<RuntimesPage> {
   Future<void> _extensions(RuntimeEnvironment env) async {
     final preset = _catalog?.presetById(env.runtime);
     if (preset == null) return;
-    await showDialog<void>(
-      context: context,
-      builder: (_) => _ExtensionsDialog(
+    await pushFormPage<void>(
+      context,
+      (_) => _ExtensionsPage(
         api: _api,
         env: env,
         preset: preset,
@@ -216,9 +217,9 @@ class _RuntimesPageState extends State<RuntimesPage> {
   }
 
   Future<void> _processes(RuntimeEnvironment env) async {
-    await showDialog<void>(
-      context: context,
-      builder: (_) => _ProcessesDialog(api: _api, env: env),
+    await pushFormPage<void>(
+      context,
+      (_) => _ProcessesPage(api: _api, env: env),
     );
   }
 
@@ -261,12 +262,9 @@ class _RuntimesPageState extends State<RuntimesPage> {
       children: [
         PageHeader(
           title: '运行环境',
-          actions: [
-            PageRefreshButton(onPressed: _load, refreshing: _loading),
-          ],
+          actions: [PageRefreshButton(onPressed: _load, refreshing: _loading)],
         ),
-        if (_error != null)
-          ErrorBanner(message: _error!, onRetry: _load),
+        if (_error != null) ErrorBanner(message: _error!, onRetry: _load),
         Expanded(
           child: _loading
               ? const LoadingView()
@@ -335,9 +333,7 @@ class _RuntimesPageState extends State<RuntimesPage> {
                         items: _categoryLabels,
                         index: _categoryIndex,
                         onChanged: (index) => setState(
-                          () => _category = _categoryId(
-                            _categoryLabels[index],
-                          ),
+                          () => _category = _categoryId(_categoryLabels[index]),
                         ),
                       ),
                       const Spacer(),
@@ -492,7 +488,7 @@ class _EnvironmentCard extends StatelessWidget {
   }
 }
 
-class CreateRuntimePage extends StatelessWidget {
+class CreateRuntimePage extends StatefulWidget {
   const CreateRuntimePage({
     super.key,
     required this.api,
@@ -503,31 +499,10 @@ class CreateRuntimePage extends StatelessWidget {
   final RuntimeCatalog catalog;
 
   @override
-  Widget build(BuildContext context) {
-    return _CreateRuntimeDialog(
-      api: api,
-      catalog: catalog,
-      fullScreen: true,
-    );
-  }
+  State<CreateRuntimePage> createState() => _CreateRuntimePageState();
 }
 
-class _CreateRuntimeDialog extends StatefulWidget {
-  const _CreateRuntimeDialog({
-    required this.api,
-    required this.catalog,
-    this.fullScreen = false,
-  });
-
-  final ApiClient api;
-  final RuntimeCatalog catalog;
-  final bool fullScreen;
-
-  @override
-  State<_CreateRuntimeDialog> createState() => _CreateRuntimeDialogState();
-}
-
-class _CreateRuntimeDialogState extends State<_CreateRuntimeDialog> {
+class _CreateRuntimePageState extends State<CreateRuntimePage> {
   final _name = TextEditingController();
   final _image = TextEditingController();
   final _tag = TextEditingController();
@@ -648,321 +623,280 @@ class _CreateRuntimeDialogState extends State<_CreateRuntimeDialog> {
     Navigator.of(context).pop(request);
   }
 
-  Widget _form(BuildContext context) {
-    final preset = _preset;
-    return SingleChildScrollView(
-      padding: widget.fullScreen
-          ? pageContentPadding(context, top: 16)
-          : null,
-      child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              DropdownButtonFormField<String>(
-                initialValue: preset?.id,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: '运行时'),
-                items: [
-                  for (final runtime in widget.catalog.runtimes)
-                    DropdownMenuItem(
-                      value: runtime.id,
-                      child: Text(
-                        runtime.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                ],
-                onChanged: (value) {
-                  final found = widget.catalog.presetById(value ?? '');
-                  if (found != null) _selectPreset(found);
-                },
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _name,
-                decoration: const InputDecoration(
-                  labelText: '名称',
-                  hintText: '例如 node-api',
-                ),
-              ),
-              const SizedBox(height: 10),
-              SegmentedButton<bool>(
-                segments: const [
-                  ButtonSegment(value: false, label: Text('预设底包')),
-                  ButtonSegment(value: true, label: Text('自定义底包')),
-                ],
-                selected: {_customBase},
-                onSelectionChanged: (value) {
-                  setState(() {
-                    _customBase = value.first;
-                    if (!_customBase && preset != null) {
-                      _image.text = preset.image;
-                      _tag.text = preset.tag;
-                    }
-                  });
-                },
-              ),
-              const SizedBox(height: 10),
-              if (_customBase)
-                FormRow(
-                  flex: const [3, 2],
-                  children: [
-                    TextField(
-                      controller: _image,
-                      decoration: const InputDecoration(
-                        labelText: '自定义镜像',
-                        hintText: 'registry.example.com/base:tag',
-                      ),
-                    ),
-                    TextField(
-                      controller: _tag,
-                      decoration: const InputDecoration(labelText: 'Tag / 版本'),
-                    ),
-                  ],
-                )
-              else ...[
-                Text(
-                  '镜像：${preset?.image ?? '—'}',
-                  style: TextStyle(fontSize: 11.5, color: hampanelMuted),
-                ),
-                const SizedBox(height: 8),
-                if (_tagOptions.isNotEmpty)
-                  DropdownButtonFormField<String>(
-                    key: ValueKey('tag-${preset?.id}-${_tagOptions.length}'),
-                    initialValue: _tagOptions.contains(_tag.text)
-                        ? _tag.text
-                        : _tagOptions.first,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Tag / 版本'),
-                    items: [
-                      for (final tag in _tagOptions)
-                        DropdownMenuItem(
-                          value: tag,
-                          child: Text(tag, overflow: TextOverflow.ellipsis),
-                        ),
-                    ],
-                    onChanged: (value) =>
-                        setState(() => _tag.text = value ?? ''),
-                  )
-                else
-                  TextField(
-                    controller: _tag,
-                    decoration: const InputDecoration(labelText: 'Tag / 版本'),
-                  ),
-              ],
-              const SizedBox(height: 10),
-              FormRow(
-                children: [
-                  TextField(
-                    controller: _port,
-                    decoration: const InputDecoration(labelText: '宿主端口'),
-                  ),
-                  _NumberStepper(
-                    label: 'CPU 限额',
-                    value: _cpuPercent == 0 ? '不限' : '$_cpuPercent%',
-                    onMinus: _cpuPercent > 0
-                        ? () => setState(() => _cpuPercent -= 10)
-                        : null,
-                    onPlus: _cpuPercent < 1600
-                        ? () => setState(() => _cpuPercent += 10)
-                        : null,
-                  ),
-                  _NumberStepper(
-                    label: 'CPU 数量',
-                    value: _cpuCount == 0 ? '不限' : '$_cpuCount 核',
-                    onMinus: _cpuCount > 0
-                        ? () => setState(() => _cpuCount -= 1)
-                        : null,
-                    onPlus: _cpuCount < 64
-                        ? () => setState(() => _cpuCount += 1)
-                        : null,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'CPU 限额按 10% 步进（100% = 1 核）；CPU 数量优先于百分比。',
-                style: TextStyle(fontSize: 10.5, color: hampanelMuted),
-              ),
-              const SizedBox(height: 10),
-              FormRow(
-                children: [
-                  DropdownButtonFormField<String>(
-                    initialValue: _memoryChoice,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: '内存限额'),
-                    items: const [
-                      DropdownMenuItem(value: '', child: Text('不限制')),
-                      DropdownMenuItem(value: '128', child: Text('128 MB')),
-                      DropdownMenuItem(value: '256', child: Text('256 MB')),
-                      DropdownMenuItem(value: '512', child: Text('512 MB')),
-                      DropdownMenuItem(value: '1024', child: Text('1 GB')),
-                      DropdownMenuItem(value: '2048', child: Text('2 GB')),
-                      DropdownMenuItem(value: '4096', child: Text('4 GB')),
-                      DropdownMenuItem(value: '8192', child: Text('8 GB')),
-                      DropdownMenuItem(value: 'custom', child: Text('自定义')),
-                    ],
-                    onChanged: (value) =>
-                        setState(() => _memoryChoice = value ?? ''),
-                  ),
-                  if (_memoryChoice == 'custom')
-                    TextField(
-                      controller: _customMemory,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: '自定义内存（MB）',
-                        hintText: '1536',
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              DropdownButtonFormField<String>(
-                initialValue: _mirror,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: '镜像内包管理器镜像源'),
-                items: [
-                  const DropdownMenuItem(value: '', child: Text('不配置')),
-                  for (final mirror in widget.catalog.mirrors)
-                    DropdownMenuItem(
-                      value: mirror.id,
-                      child: Text(
-                        mirror.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                ],
-                onChanged: (value) => setState(() => _mirror = value ?? ''),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _customMirror,
-                decoration: const InputDecoration(
-                  labelText: '自定义镜像源 URL（可选，优先于上面的预设）',
-                  hintText: 'https://mirrors.example.com',
-                ),
-              ),
-              const SizedBox(height: 12),
-              const Text(
-                '扩展 / 插件',
-                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-              ),
-              if (preset != null && preset.extensions.isNotEmpty)
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  children: [
-                    for (final extension in preset.extensions)
-                      FilterChip(
-                        label: Text(extension.label),
-                        selected: _extensions.contains(extension.id),
-                        onSelected: (selected) => setState(() {
-                          if (selected) {
-                            _extensions.add(extension.id);
-                          } else {
-                            _extensions.remove(extension.id);
-                          }
-                        }),
-                      ),
-                  ],
-                ),
-              if (_extensions.any(
-                (id) =>
-                    preset == null ||
-                    !preset.extensions.any((item) => item.id == id),
-              ))
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  children: [
-                    for (final id in _extensions.where(
-                      (id) =>
-                          preset == null ||
-                          !preset.extensions.any((item) => item.id == id),
-                    ))
-                      InputChip(
-                        label: Text(id),
-                        onDeleted: () => setState(() => _extensions.remove(id)),
-                      ),
-                  ],
-                ),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _customExtension,
-                      decoration: const InputDecoration(
-                        labelText: '自定义扩展 ID',
-                        hintText: '例如 redis 或 vips',
-                        isDense: true,
-                      ),
-                      onSubmitted: (_) => _addCustomExtension(),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton(
-                    tooltip: '添加扩展',
-                    onPressed: _addCustomExtension,
-                    icon: const Icon(Icons.add_circle_outline, size: 20),
-                  ),
-                ],
-              ),
-            ],
-          ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    if (widget.fullScreen) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('新建运行环境')),
-        body: _form(context),
-        bottomNavigationBar: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-            child: Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('取消'),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: FilledButton(
-                    onPressed: _submit,
-                    child: const Text('创建并启动'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-    return AlertDialog(
+    final preset = _preset;
+    return FormPage(
       title: const Text('新建运行环境'),
-      content: DialogBody(
-        maxWidth: 640,
-        child: _form(context),
-      ),
       actions: [
-        TextButton(
+        OutlinedButton(
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('取消'),
         ),
         FilledButton(onPressed: _submit, child: const Text('创建并启动')),
       ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          DropdownButtonFormField<String>(
+            initialValue: preset?.id,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: '运行时'),
+            items: [
+              for (final runtime in widget.catalog.runtimes)
+                DropdownMenuItem(
+                  value: runtime.id,
+                  child: Text(
+                    runtime.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+            ],
+            onChanged: (value) {
+              final found = widget.catalog.presetById(value ?? '');
+              if (found != null) _selectPreset(found);
+            },
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _name,
+            decoration: const InputDecoration(
+              labelText: '名称',
+              hintText: '例如 node-api',
+            ),
+          ),
+          const SizedBox(height: 10),
+          SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(value: false, label: Text('预设底包')),
+              ButtonSegment(value: true, label: Text('自定义底包')),
+            ],
+            selected: {_customBase},
+            onSelectionChanged: (value) {
+              setState(() {
+                _customBase = value.first;
+                if (!_customBase && preset != null) {
+                  _image.text = preset.image;
+                  _tag.text = preset.tag;
+                }
+              });
+            },
+          ),
+          const SizedBox(height: 10),
+          if (_customBase)
+            FormRow(
+              flex: const [3, 2],
+              children: [
+                TextField(
+                  controller: _image,
+                  decoration: const InputDecoration(
+                    labelText: '自定义镜像',
+                    hintText: 'registry.example.com/base:tag',
+                  ),
+                ),
+                TextField(
+                  controller: _tag,
+                  decoration: const InputDecoration(labelText: 'Tag / 版本'),
+                ),
+              ],
+            )
+          else ...[
+            Text(
+              '镜像：${preset?.image ?? '—'}',
+              style: TextStyle(fontSize: 11.5, color: hampanelMuted),
+            ),
+            const SizedBox(height: 8),
+            if (_tagOptions.isNotEmpty)
+              DropdownButtonFormField<String>(
+                key: ValueKey('tag-${preset?.id}-${_tagOptions.length}'),
+                initialValue: _tagOptions.contains(_tag.text)
+                    ? _tag.text
+                    : _tagOptions.first,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Tag / 版本'),
+                items: [
+                  for (final tag in _tagOptions)
+                    DropdownMenuItem(
+                      value: tag,
+                      child: Text(tag, overflow: TextOverflow.ellipsis),
+                    ),
+                ],
+                onChanged: (value) => setState(() => _tag.text = value ?? ''),
+              )
+            else
+              TextField(
+                controller: _tag,
+                decoration: const InputDecoration(labelText: 'Tag / 版本'),
+              ),
+          ],
+          const SizedBox(height: 10),
+          FormRow(
+            children: [
+              TextField(
+                controller: _port,
+                decoration: const InputDecoration(labelText: '宿主端口'),
+              ),
+              _NumberStepper(
+                label: 'CPU 限额',
+                value: _cpuPercent == 0 ? '不限' : '$_cpuPercent%',
+                onMinus: _cpuPercent > 0
+                    ? () => setState(() => _cpuPercent -= 10)
+                    : null,
+                onPlus: _cpuPercent < 1600
+                    ? () => setState(() => _cpuPercent += 10)
+                    : null,
+              ),
+              _NumberStepper(
+                label: 'CPU 数量',
+                value: _cpuCount == 0 ? '不限' : '$_cpuCount 核',
+                onMinus: _cpuCount > 0
+                    ? () => setState(() => _cpuCount -= 1)
+                    : null,
+                onPlus: _cpuCount < 64
+                    ? () => setState(() => _cpuCount += 1)
+                    : null,
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'CPU 限额按 10% 步进（100% = 1 核）；CPU 数量优先于百分比。',
+            style: TextStyle(fontSize: 10.5, color: hampanelMuted),
+          ),
+          const SizedBox(height: 10),
+          FormRow(
+            children: [
+              DropdownButtonFormField<String>(
+                initialValue: _memoryChoice,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: '内存限额'),
+                items: const [
+                  DropdownMenuItem(value: '', child: Text('不限制')),
+                  DropdownMenuItem(value: '128', child: Text('128 MB')),
+                  DropdownMenuItem(value: '256', child: Text('256 MB')),
+                  DropdownMenuItem(value: '512', child: Text('512 MB')),
+                  DropdownMenuItem(value: '1024', child: Text('1 GB')),
+                  DropdownMenuItem(value: '2048', child: Text('2 GB')),
+                  DropdownMenuItem(value: '4096', child: Text('4 GB')),
+                  DropdownMenuItem(value: '8192', child: Text('8 GB')),
+                  DropdownMenuItem(value: 'custom', child: Text('自定义')),
+                ],
+                onChanged: (value) =>
+                    setState(() => _memoryChoice = value ?? ''),
+              ),
+              if (_memoryChoice == 'custom')
+                TextField(
+                  controller: _customMemory,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: '自定义内存（MB）',
+                    hintText: '1536',
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          DropdownButtonFormField<String>(
+            initialValue: _mirror,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: '镜像内包管理器镜像源'),
+            items: [
+              const DropdownMenuItem(value: '', child: Text('不配置')),
+              for (final mirror in widget.catalog.mirrors)
+                DropdownMenuItem(
+                  value: mirror.id,
+                  child: Text(
+                    mirror.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+            ],
+            onChanged: (value) => setState(() => _mirror = value ?? ''),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _customMirror,
+            decoration: const InputDecoration(
+              labelText: '自定义镜像源 URL（可选，优先于上面的预设）',
+              hintText: 'https://mirrors.example.com',
+            ),
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            '扩展 / 插件',
+            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+          ),
+          if (preset != null && preset.extensions.isNotEmpty)
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (final extension in preset.extensions)
+                  FilterChip(
+                    label: Text(extension.label),
+                    selected: _extensions.contains(extension.id),
+                    onSelected: (selected) => setState(() {
+                      if (selected) {
+                        _extensions.add(extension.id);
+                      } else {
+                        _extensions.remove(extension.id);
+                      }
+                    }),
+                  ),
+              ],
+            ),
+          if (_extensions.any(
+            (id) =>
+                preset == null ||
+                !preset.extensions.any((item) => item.id == id),
+          ))
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                for (final id in _extensions.where(
+                  (id) =>
+                      preset == null ||
+                      !preset.extensions.any((item) => item.id == id),
+                ))
+                  InputChip(
+                    label: Text(id),
+                    onDeleted: () => setState(() => _extensions.remove(id)),
+                  ),
+              ],
+            ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _customExtension,
+                  decoration: const InputDecoration(
+                    labelText: '自定义扩展 ID',
+                    hintText: '例如 redis 或 vips',
+                    isDense: true,
+                  ),
+                  onSubmitted: (_) => _addCustomExtension(),
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton(
+                tooltip: '添加扩展',
+                onPressed: _addCustomExtension,
+                icon: const Icon(Icons.add_circle_outline, size: 20),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
 
-class _ConfigDialog extends StatefulWidget {
-  const _ConfigDialog({
+class _ConfigPage extends StatefulWidget {
+  const _ConfigPage({
     required this.api,
     required this.env,
     required this.files,
@@ -973,10 +907,10 @@ class _ConfigDialog extends StatefulWidget {
   final List<RuntimeConfigFile> files;
 
   @override
-  State<_ConfigDialog> createState() => _ConfigDialogState();
+  State<_ConfigPage> createState() => _ConfigPageState();
 }
 
-class _ConfigDialogState extends State<_ConfigDialog> {
+class _ConfigPageState extends State<_ConfigPage> {
   late final TextEditingController _content;
   String? _file;
   bool _busy = false;
@@ -992,7 +926,7 @@ class _ConfigDialogState extends State<_ConfigDialog> {
   }
 
   Future<void> _save() async {
-    if (_file == null) return;
+    if (_busy || _file == null) return;
     setState(() => _busy = true);
     try {
       final result = await widget.api.putJson(
@@ -1008,56 +942,29 @@ class _ConfigDialogState extends State<_ConfigDialog> {
       }
     } catch (error) {
       if (!mounted) return;
-      setState(() => _busy = false);
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(describeError(error))));
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
   @override
+  void dispose() {
+    _content.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    return FormPage(
       title: Text('${widget.env.name} · 配置'),
-      content: DialogBody(
-        maxWidth: 820,
-        maxHeight: 560,
-        child: Column(
-          children: [
-            if (widget.files.isNotEmpty)
-              DropdownButtonFormField<String>(
-                initialValue: _file,
-                decoration: const InputDecoration(labelText: '配置文件'),
-                items: [
-                  for (final file in widget.files)
-                    DropdownMenuItem(value: file.path, child: Text(file.path)),
-                ],
-                onChanged: (value) {
-                  final file = widget.files.firstWhere((f) => f.path == value);
-                  setState(() {
-                    _file = value;
-                    _content.text = file.content;
-                  });
-                },
-              ),
-            const SizedBox(height: 10),
-            Expanded(
-              child: TextField(
-                controller: _content,
-                expands: true,
-                maxLines: null,
-                style: monospace.copyWith(fontSize: 12),
-                decoration: const InputDecoration(
-                  border: OutlineInputBorder(),
-                  alignLabelWithHint: true,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+      maxWidth: 820,
+      scrollable: false,
+      busy: _busy,
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: _busy ? null : () => Navigator.of(context).pop(),
           child: const Text('关闭'),
         ),
         FilledButton(
@@ -1065,12 +972,54 @@ class _ConfigDialogState extends State<_ConfigDialog> {
           child: Text(_busy ? '保存中…' : '保存并应用'),
         ),
       ],
+      child: Column(
+        children: [
+          if (widget.files.isNotEmpty)
+            DropdownButtonFormField<String>(
+              initialValue: _file,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: '配置文件'),
+              items: [
+                for (final file in widget.files)
+                  DropdownMenuItem(
+                    value: file.path,
+                    child: Text(file.path, overflow: TextOverflow.ellipsis),
+                  ),
+              ],
+              onChanged: _busy
+                  ? null
+                  : (value) {
+                      final file = widget.files.firstWhere(
+                        (f) => f.path == value,
+                      );
+                      setState(() {
+                        _file = value;
+                        _content.text = file.content;
+                      });
+                    },
+            ),
+          const SizedBox(height: 10),
+          Expanded(
+            child: TextField(
+              controller: _content,
+              readOnly: _busy,
+              expands: true,
+              maxLines: null,
+              style: monospace.copyWith(fontSize: 12),
+              decoration: const InputDecoration(
+                border: OutlineInputBorder(),
+                alignLabelWithHint: true,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
 
-class _ExtensionsDialog extends StatefulWidget {
-  const _ExtensionsDialog({
+class _ExtensionsPage extends StatefulWidget {
+  const _ExtensionsPage({
     required this.api,
     required this.env,
     required this.preset,
@@ -1083,10 +1032,10 @@ class _ExtensionsDialog extends StatefulWidget {
   final Future<void> Function() onChanged;
 
   @override
-  State<_ExtensionsDialog> createState() => _ExtensionsDialogState();
+  State<_ExtensionsPage> createState() => _ExtensionsPageState();
 }
 
-class _ExtensionsDialogState extends State<_ExtensionsDialog> {
+class _ExtensionsPageState extends State<_ExtensionsPage> {
   late Set<String> _selected;
   bool _busy = false;
 
@@ -1106,9 +1055,11 @@ class _ExtensionsDialogState extends State<_ExtensionsDialog> {
         params: {'id': widget.env.id, 'extensions': _selected.toList()..sort()},
       );
       if (!mounted) return;
-      unawaited(center.waitFor(task.id).then((_) {
-        widget.onChanged();
-      }));
+      unawaited(
+        center.waitFor(task.id).then((_) {
+          widget.onChanged();
+        }),
+      );
       Navigator.of(context).pop();
     } catch (error) {
       if (mounted) {
@@ -1122,34 +1073,13 @@ class _ExtensionsDialogState extends State<_ExtensionsDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    return FormPage(
       title: Text('${widget.env.name} · 扩展'),
-      content: DialogBody(
-        maxWidth: 520,
-        child: widget.preset.extensions.isEmpty
-            ? const Text('该运行时没有可选的扩展。')
-            : Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  for (final extension in widget.preset.extensions)
-                    FilterChip(
-                      label: Text(extension.label),
-                      selected: _selected.contains(extension.id),
-                      onSelected: (selected) => setState(() {
-                        if (selected) {
-                          _selected.add(extension.id);
-                        } else {
-                          _selected.remove(extension.id);
-                        }
-                      }),
-                    ),
-                ],
-              ),
-      ),
+      maxWidth: 520,
+      busy: _busy,
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: _busy ? null : () => Navigator.of(context).pop(),
           child: const Text('取消'),
         ),
         FilledButton(
@@ -1157,21 +1087,41 @@ class _ExtensionsDialogState extends State<_ExtensionsDialog> {
           child: Text(_busy ? '重建中…' : '保存并重建'),
         ),
       ],
+      child: widget.preset.extensions.isEmpty
+          ? const Text('该运行时没有可选的扩展。')
+          : Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                for (final extension in widget.preset.extensions)
+                  FilterChip(
+                    label: Text(extension.label),
+                    selected: _selected.contains(extension.id),
+                    onSelected: (selected) => setState(() {
+                      if (selected) {
+                        _selected.add(extension.id);
+                      } else {
+                        _selected.remove(extension.id);
+                      }
+                    }),
+                  ),
+              ],
+            ),
     );
   }
 }
 
-class _ProcessesDialog extends StatefulWidget {
-  const _ProcessesDialog({required this.api, required this.env});
+class _ProcessesPage extends StatefulWidget {
+  const _ProcessesPage({required this.api, required this.env});
 
   final ApiClient api;
   final RuntimeEnvironment env;
 
   @override
-  State<_ProcessesDialog> createState() => _ProcessesDialogState();
+  State<_ProcessesPage> createState() => _ProcessesPageState();
 }
 
-class _ProcessesDialogState extends State<_ProcessesDialog> {
+class _ProcessesPageState extends State<_ProcessesPage> {
   final _process = TextEditingController();
   String _output = '';
   bool _busy = false;
@@ -1235,57 +1185,10 @@ class _ProcessesDialogState extends State<_ProcessesDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    return FormPage(
       title: Text('${widget.env.name} · 进程'),
-      content: DialogBody(
-        maxWidth: 720,
-        maxHeight: 420,
-        child: Column(
-          children: [
-            FieldWithActions(
-              field: TextField(
-                controller: _process,
-                decoration: const InputDecoration(labelText: '进程名'),
-              ),
-              actions: [
-                OutlinedButton(
-                  onPressed: _busy ? null : () => _act('start'),
-                  child: const Text('启动'),
-                ),
-                OutlinedButton(
-                  onPressed: _busy ? null : () => _act('stop'),
-                  child: const Text('停止'),
-                ),
-                OutlinedButton(
-                  onPressed: _busy ? null : () => _act('restart'),
-                  child: const Text('重启'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Expanded(
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF0B1116),
-                  border: Border.all(color: hampanelInk, width: 2),
-                  borderRadius: BorderRadius.circular(3),
-                ),
-                child: SingleChildScrollView(
-                  child: SelectableText(
-                    _output,
-                    style: monospace.copyWith(
-                      fontSize: 11.5,
-                      color: const Color(0xFFE8E0CE),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+      maxWidth: 720,
+      scrollable: false,
       actions: [
         TextButton(onPressed: _refresh, child: const Text('刷新')),
         TextButton(
@@ -1293,12 +1196,57 @@ class _ProcessesDialogState extends State<_ProcessesDialog> {
           child: const Text('关闭'),
         ),
       ],
+      child: Column(
+        children: [
+          FieldWithActions(
+            field: TextField(
+              controller: _process,
+              decoration: const InputDecoration(labelText: '进程名'),
+            ),
+            actions: [
+              OutlinedButton(
+                onPressed: _busy ? null : () => _act('start'),
+                child: const Text('启动'),
+              ),
+              OutlinedButton(
+                onPressed: _busy ? null : () => _act('stop'),
+                child: const Text('停止'),
+              ),
+              OutlinedButton(
+                onPressed: _busy ? null : () => _act('restart'),
+                child: const Text('重启'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Expanded(
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0B1116),
+                border: Border.all(color: hampanelInk, width: 2),
+                borderRadius: BorderRadius.circular(3),
+              ),
+              child: SingleChildScrollView(
+                child: SelectableText(
+                  _output,
+                  style: monospace.copyWith(
+                    fontSize: 11.5,
+                    color: const Color(0xFFE8E0CE),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
 
-class _EnvironmentDetailDialog extends StatelessWidget {
-  const _EnvironmentDetailDialog({
+class _EnvironmentDetailPage extends StatelessWidget {
+  const _EnvironmentDetailPage({
     required this.api,
     required this.env,
     required this.preset,
@@ -1314,51 +1262,49 @@ class _EnvironmentDetailDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     return DefaultTabController(
       length: 4,
-      child: AlertDialog(
+      child: FormPage(
         title: Text('${env.name} · 运行环境'),
-        content: DialogBody(
-          maxWidth: 920,
-          maxHeight: 580,
-          child: Column(
-            children: [
-              const Align(
-                alignment: Alignment.centerLeft,
-                child: TabBar(
-                  isScrollable: true,
-                  tabAlignment: TabAlignment.start,
-                  tabs: [
-                    Tab(text: '日志'),
-                    Tab(text: '配置'),
-                    Tab(text: '扩展'),
-                    Tab(text: '进程'),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 10),
-              Expanded(
-                child: TabBarView(
-                  children: [
-                    _RuntimeLogsTab(api: api, env: env),
-                    _RuntimeConfigTab(api: api, env: env),
-                    _RuntimeExtensionsTab(
-                      api: api,
-                      env: env,
-                      preset: preset,
-                      onChanged: onChanged,
-                    ),
-                    _RuntimeProcessesTab(api: api, env: env),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
+        maxWidth: 920,
+        scrollable: false,
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
             child: const Text('关闭'),
           ),
         ],
+        child: Column(
+          children: [
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: TabBar(
+                isScrollable: true,
+                tabAlignment: TabAlignment.start,
+                tabs: [
+                  Tab(text: '日志'),
+                  Tab(text: '配置'),
+                  Tab(text: '扩展'),
+                  Tab(text: '进程'),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            Expanded(
+              child: TabBarView(
+                children: [
+                  _RuntimeLogsTab(api: api, env: env),
+                  _RuntimeConfigTab(api: api, env: env),
+                  _RuntimeExtensionsTab(
+                    api: api,
+                    env: env,
+                    preset: preset,
+                    onChanged: onChanged,
+                  ),
+                  _RuntimeProcessesTab(api: api, env: env),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1583,21 +1529,20 @@ class _RuntimeConfigTabState extends State<_RuntimeConfigTab> {
   }
 }
 
-
-  CodeLanguage _codeLanguageForPath(String? path) {
-    final name = (path ?? '').toLowerCase();
-    if (name.endsWith('.toml')) return CodeLanguage.toml;
-    if (name.endsWith('.yaml') || name.endsWith('.yml')) {
-      return CodeLanguage.yaml;
-    }
-    if (name.endsWith('.json')) return CodeLanguage.json;
-    if (name.endsWith('.sh') || name.endsWith('.bash')) {
-      return CodeLanguage.bash;
-    }
-    if (name.endsWith('.properties')) return CodeLanguage.properties;
-    if (name.contains('nginx')) return CodeLanguage.nginx;
-    return CodeLanguage.ini;
+CodeLanguage _codeLanguageForPath(String? path) {
+  final name = (path ?? '').toLowerCase();
+  if (name.endsWith('.toml')) return CodeLanguage.toml;
+  if (name.endsWith('.yaml') || name.endsWith('.yml')) {
+    return CodeLanguage.yaml;
   }
+  if (name.endsWith('.json')) return CodeLanguage.json;
+  if (name.endsWith('.sh') || name.endsWith('.bash')) {
+    return CodeLanguage.bash;
+  }
+  if (name.endsWith('.properties')) return CodeLanguage.properties;
+  if (name.contains('nginx')) return CodeLanguage.nginx;
+  return CodeLanguage.ini;
+}
 
 class _RuntimeExtensionsTab extends StatefulWidget {
   const _RuntimeExtensionsTab({
@@ -1682,9 +1627,11 @@ class _RuntimeExtensionsTabState extends State<_RuntimeExtensionsTab> {
       );
       if (!mounted) return;
       showAppSnackBar(context, SnackBar(content: Text('已提交任务：${task.title}')));
-      unawaited(center.waitFor(task.id).then((_) {
-        widget.onChanged();
-      }));
+      unawaited(
+        center.waitFor(task.id).then((_) {
+          widget.onChanged();
+        }),
+      );
       Navigator.of(context).pop();
     } catch (error) {
       if (mounted) {

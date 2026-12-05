@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api_client.dart';
 import '../../core/models/docker.dart';
 import '../../core/session.dart';
+import '../../ui/form_page.dart';
 import '../../ui/theme.dart';
 import '../../ui/layout.dart';
 import '../../ui/log_page.dart';
@@ -63,11 +64,12 @@ class _ComposeSectionState extends State<ComposeSection> {
   }
 
   Future<void> _create() async {
-    final created = await showDialog<bool>(
-      context: context,
-      builder: (context) => ComposeEditorDialog(api: _api),
+    final api = _api;
+    final created = await pushFormPage<bool>(
+      context,
+      (_) => ComposeEditorPage(api: api),
     );
-    if (created == true) {
+    if (mounted && created == true) {
       _toast('编排项目已创建');
       await _load();
     }
@@ -79,14 +81,15 @@ class _ComposeSectionState extends State<ComposeSection> {
       return;
     }
     try {
-      final json = await _api.getJson('/api/v1/docker/compose/${project.name}');
+      final api = _api;
+      final json = await api.getJson('/api/v1/docker/compose/${project.name}');
       final detail = DockerComposeDetail.fromJson(json as Map<String, dynamic>);
       if (!mounted) return;
-      final changed = await showDialog<bool>(
-        context: context,
-        builder: (context) => ComposeEditorDialog(api: _api, detail: detail),
+      final changed = await pushFormPage<bool>(
+        context,
+        (_) => ComposeEditorPage(api: api, detail: detail),
       );
-      if (changed == true) {
+      if (mounted && changed == true) {
         _toast('compose 文件已保存');
         await _load();
       }
@@ -436,7 +439,10 @@ class _ComposeCard extends StatelessWidget {
                     ] else
                       TextButton.icon(
                         onPressed: onAdopt,
-                        icon: const Icon(Icons.move_to_inbox_outlined, size: 16),
+                        icon: const Icon(
+                          Icons.move_to_inbox_outlined,
+                          size: 16,
+                        ),
                         label: const Text('接管'),
                       ),
                   ],
@@ -474,17 +480,17 @@ class _Badge extends StatelessWidget {
   }
 }
 
-class ComposeEditorDialog extends StatefulWidget {
-  const ComposeEditorDialog({super.key, required this.api, this.detail});
+class ComposeEditorPage extends StatefulWidget {
+  const ComposeEditorPage({super.key, required this.api, this.detail});
 
   final ApiClient api;
   final DockerComposeDetail? detail;
 
   @override
-  State<ComposeEditorDialog> createState() => _ComposeEditorDialogState();
+  State<ComposeEditorPage> createState() => _ComposeEditorPageState();
 }
 
-class _ComposeEditorDialogState extends State<ComposeEditorDialog> {
+class _ComposeEditorPageState extends State<ComposeEditorPage> {
   late final TextEditingController _name;
   late final TextEditingController _content;
   bool _saving = false;
@@ -509,6 +515,7 @@ class _ComposeEditorDialogState extends State<ComposeEditorDialog> {
   }
 
   Future<void> _save() async {
+    if (_saving) return;
     if (_name.text.trim().isEmpty || _content.text.trim().isEmpty) {
       setState(() => _error = '项目名称和 compose 内容不能为空');
       return;
@@ -542,46 +549,10 @@ class _ComposeEditorDialogState extends State<ComposeEditorDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    return FormPage(
       title: Text(_editing ? '编辑 compose' : '新建 compose 项目'),
-      content: DialogBody(
-        maxWidth: 760,
-        maxHeight: 640,
-        child: Column(
-          children: [
-            TextField(
-              controller: _name,
-              enabled: !_editing,
-              decoration: const InputDecoration(
-                labelText: '项目名称',
-                hintText: 'my-stack',
-              ),
-            ),
-            const SizedBox(height: 10),
-            Expanded(
-              child: TextField(
-                controller: _content,
-                maxLines: null,
-                expands: true,
-                textAlignVertical: TextAlignVertical.top,
-                style: monospace.copyWith(fontSize: 12),
-                decoration: const InputDecoration(
-                  labelText: 'compose.yml',
-                  alignLabelWithHint: true,
-                  hintText: 'services:\n  web:\n    image: nginx:alpine\n',
-                ),
-              ),
-            ),
-            if (_error != null) ...[
-              const SizedBox(height: 10),
-              Text(
-                _error!,
-                style: TextStyle(fontSize: 12, color: hampanelDanger),
-              ),
-            ],
-          ],
-        ),
-      ),
+      maxWidth: 760,
+      busy: _saving,
       actions: [
         TextButton(
           onPressed: _saving ? null : () => Navigator.pop(context),
@@ -592,6 +563,44 @@ class _ComposeEditorDialogState extends State<ComposeEditorDialog> {
           child: Text(_saving ? '保存中…' : '保存'),
         ),
       ],
+      child: Column(
+        children: [
+          TextField(
+            controller: _name,
+            enabled: !_editing,
+            decoration: const InputDecoration(
+              labelText: '项目名称',
+              hintText: 'my-stack',
+            ),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: (MediaQuery.sizeOf(context).height * 0.55).clamp(
+              240.0,
+              640.0,
+            ),
+            child: TextField(
+              controller: _content,
+              maxLines: null,
+              expands: true,
+              textAlignVertical: TextAlignVertical.top,
+              style: monospace.copyWith(fontSize: 12),
+              decoration: const InputDecoration(
+                labelText: 'compose.yml',
+                alignLabelWithHint: true,
+                hintText: 'services:\n  web:\n    image: nginx:alpine\n',
+              ),
+            ),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              _error!,
+              style: TextStyle(fontSize: 12, color: hampanelDanger),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

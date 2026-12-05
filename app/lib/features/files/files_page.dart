@@ -9,6 +9,7 @@ import '../../core/models/recycle_entry.dart';
 import '../../core/native_files.dart';
 import '../../core/session.dart';
 import '../../ui/code_editor.dart';
+import '../../ui/form_page.dart';
 import '../../ui/layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
@@ -149,8 +150,8 @@ class _FilesPageState extends State<FilesPage> {
   }
 
   Future<void> _createFile() async {
-    final name = await textInputDialog(context, title: '新建文件', label: '文件名');
-    if (name == null || name.trim().isEmpty) return;
+    final name = await textInputPage(context, title: '新建文件', label: '文件名');
+    if (!mounted || name == null || name.trim().isEmpty) return;
     try {
       await _api.putJson('/api/v1/files/content', {
         'path': _join(name.trim()),
@@ -163,8 +164,8 @@ class _FilesPageState extends State<FilesPage> {
   }
 
   Future<void> _createFolder() async {
-    final name = await textInputDialog(context, title: '新建目录', label: '目录名');
-    if (name == null || name.trim().isEmpty) return;
+    final name = await textInputPage(context, title: '新建目录', label: '目录名');
+    if (!mounted || name == null || name.trim().isEmpty) return;
     try {
       await _api.postJson('/api/v1/files/mkdir', {
         'path': _join(name.trim()),
@@ -189,16 +190,16 @@ class _FilesPageState extends State<FilesPage> {
         return;
       }
       if (!mounted) return;
-      final changed = await showDialog<bool>(
-        context: context,
-        builder: (_) => FilePermissionsDialog(
+      final changed = await pushFormPage<bool>(
+        context,
+        (_) => FilePermissionsPage(
           api: api,
           path: entry.path,
           name: entry.name,
           meta: meta,
         ),
       );
-      if (changed == true) {
+      if (changed == true && mounted) {
         _toast('权限已更新');
         await _load(_path);
       }
@@ -208,13 +209,15 @@ class _FilesPageState extends State<FilesPage> {
   }
 
   Future<void> _rename(FileEntry entry) async {
-    final name = await textInputDialog(
+    final name = await textInputPage(
       context,
       title: '重命名',
       label: '新名称',
       initial: entry.name,
     );
-    if (name == null || name.trim().isEmpty || name == entry.name) return;
+    if (!mounted || name == null || name.trim().isEmpty || name == entry.name) {
+      return;
+    }
     try {
       await _api.postJson('/api/v1/files/rename', {
         'from': entry.path,
@@ -355,7 +358,9 @@ class _FilesPageState extends State<FilesPage> {
         child: const Text('清空'),
       ),
       OutlinedButton.icon(
-        onPressed: enabled && _selectedPaths.isNotEmpty ? _deleteSelected : null,
+        onPressed: enabled && _selectedPaths.isNotEmpty
+            ? _deleteSelected
+            : null,
         icon: const Icon(Icons.delete_outline, size: 16),
         label: const Text('移入回收站'),
       ),
@@ -394,57 +399,40 @@ class _FilesPageState extends State<FilesPage> {
         _toast('该文件暂无历史版本');
         return;
       }
-      await showDialog<void>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text('${entry.name} 的历史版本'),
-          content: DialogBody(
-            maxWidth: 720,
-            maxHeight: 460,
-            child: ListView.separated(
-              itemCount: versions.length,
-              separatorBuilder: (_, _) => const Divider(),
-              itemBuilder: (context, index) {
-                final version = versions[index];
-                return ListTile(
-                  dense: true,
-                  leading: const Icon(Icons.history, size: 18),
-                  title: Text(
-                    formatDateTime(version.createdAt),
-                    style: const TextStyle(fontSize: 12.5),
-                  ),
-                  subtitle: Text(
-                    formatBytes(version.size),
-                    style: const TextStyle(fontSize: 11),
-                  ),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      TextButton(
-                        onPressed: () => _viewVersion(entry, version),
-                        child: const Text('查看'),
-                      ),
-                      FilledButton(
-                        onPressed: () async {
-                          Navigator.pop(dialogContext);
-                          await _restoreVersion(entry, version);
-                        },
-                        child: const Text('恢复'),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
+      final restore = await pushFormPage<FileVersion>(
+        context,
+        (pageContext) => FormPage(
+          title: Text('${entry.name} 的历史版本', overflow: TextOverflow.ellipsis),
+          maxWidth: 720,
+          scrollable: false,
+          child: ListView.separated(
+            itemCount: versions.length,
+            separatorBuilder: (_, _) => const Divider(),
+            itemBuilder: (context, index) {
+              final version = versions[index];
+              return ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.history, size: 18),
+                title: Text(formatDateTime(version.createdAt)),
+                subtitle: Text(formatBytes(version.size)),
+                trailing: Wrap(
+                  children: [
+                    TextButton(
+                      onPressed: () => _viewVersion(entry, version),
+                      child: const Text('查看'),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(pageContext, version),
+                      child: const Text('恢复'),
+                    ),
+                  ],
+                ),
+              );
+            },
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('关闭'),
-            ),
-          ],
         ),
       );
+      if (restore != null && mounted) await _restoreVersion(entry, restore);
     } catch (error) {
       _toast(describeError(error));
     }
@@ -531,7 +519,7 @@ class _FilesPageState extends State<FilesPage> {
       }
       return;
     }
-    final localPath = await pathInputDialog(
+    final localPath = await pathInputPage(
       context,
       title: '上传文件',
       label: '本机文件路径',
@@ -539,7 +527,7 @@ class _FilesPageState extends State<FilesPage> {
       allowFiles: true,
       confirmLabel: '上传',
     );
-    if (localPath == null || localPath.trim().isEmpty) return;
+    if (!mounted || localPath == null || localPath.trim().isEmpty) return;
     final name = localPath.split(RegExp(r'[/\\]')).last;
     try {
       await _api.uploadFromFile('/api/v1/files/upload', {
@@ -565,7 +553,7 @@ class _FilesPageState extends State<FilesPage> {
       }
       return;
     }
-    final target = await pathInputDialog(
+    final target = await pathInputPage(
       context,
       title: '下载 ${entry.name}',
       label: '保存到本机路径',
@@ -573,7 +561,7 @@ class _FilesPageState extends State<FilesPage> {
       allowFiles: true,
       confirmLabel: '下载',
     );
-    if (target == null || target.trim().isEmpty) return;
+    if (!mounted || target == null || target.trim().isEmpty) return;
     try {
       final file = await _api.downloadToFile('/api/v1/files/download', {
         'path': entry.path,

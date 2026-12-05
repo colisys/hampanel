@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api_client.dart';
 import '../../core/models/docker.dart';
 import '../../core/session.dart';
+import '../../ui/form_page.dart';
 import '../../ui/theme.dart';
 import '../../ui/layout.dart';
 import '../../ui/widgets.dart';
@@ -61,11 +62,12 @@ class _VolumesSectionState extends State<VolumesSection> {
   }
 
   Future<void> _create() async {
-    final created = await showDialog<bool>(
-      context: context,
-      builder: (context) => _VolumeDialog(api: _api),
+    final api = _api;
+    final created = await pushFormPage<bool>(
+      context,
+      (_) => _VolumePage(api: api),
     );
-    if (created == true) {
+    if (mounted && created == true) {
       _toast('存储卷已创建');
       await _load();
     }
@@ -241,16 +243,16 @@ class _VolumesSectionState extends State<VolumesSection> {
   }
 }
 
-class _VolumeDialog extends StatefulWidget {
-  const _VolumeDialog({required this.api});
+class _VolumePage extends StatefulWidget {
+  const _VolumePage({required this.api});
 
   final ApiClient api;
 
   @override
-  State<_VolumeDialog> createState() => _VolumeDialogState();
+  State<_VolumePage> createState() => _VolumePageState();
 }
 
-class _VolumeDialogState extends State<_VolumeDialog> {
+class _VolumePageState extends State<_VolumePage> {
   final _name = TextEditingController();
   final _driver = TextEditingController(text: 'local');
   final _options = TextEditingController();
@@ -270,6 +272,7 @@ class _VolumeDialogState extends State<_VolumeDialog> {
   }
 
   Future<void> _save() async {
+    if (_saving) return;
     if (_name.text.trim().isEmpty) {
       setState(() => _error = '卷名称不能为空');
       return;
@@ -298,51 +301,10 @@ class _VolumeDialogState extends State<_VolumeDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    return FormPage(
       title: const Text('创建存储卷'),
-      content: DialogBody(
-        maxWidth: 480,
-        child: SingleChildScrollView(
-          child: Column(
-            children: [
-              TextField(
-                controller: _name,
-                decoration: const InputDecoration(labelText: '名称'),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _driver,
-                decoration: const InputDecoration(labelText: '驱动'),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _options,
-                minLines: 2,
-                maxLines: 4,
-                decoration: const InputDecoration(
-                  labelText: '驱动选项（每行 KEY=VALUE）',
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _labels,
-                minLines: 2,
-                maxLines: 4,
-                decoration: const InputDecoration(
-                  labelText: '标签（每行 KEY=VALUE）',
-                ),
-              ),
-              if (_error != null) ...[
-                const SizedBox(height: 10),
-                Text(
-                  _error!,
-                  style: TextStyle(fontSize: 12, color: hampanelDanger),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
+      maxWidth: 560,
+      busy: _saving,
       actions: [
         TextButton(
           onPressed: _saving ? null : () => Navigator.pop(context),
@@ -353,6 +315,40 @@ class _VolumeDialogState extends State<_VolumeDialog> {
           child: Text(_saving ? '保存中…' : '创建'),
         ),
       ],
+      child: Column(
+        children: [
+          TextField(
+            controller: _name,
+            decoration: const InputDecoration(labelText: '名称'),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _driver,
+            decoration: const InputDecoration(labelText: '驱动'),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _options,
+            minLines: 2,
+            maxLines: 4,
+            decoration: const InputDecoration(labelText: '驱动选项（每行 KEY=VALUE）'),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _labels,
+            minLines: 2,
+            maxLines: 4,
+            decoration: const InputDecoration(labelText: '标签（每行 KEY=VALUE）'),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              _error!,
+              style: TextStyle(fontSize: 12, color: hampanelDanger),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

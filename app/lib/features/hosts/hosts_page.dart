@@ -8,6 +8,7 @@ import '../../core/host_store.dart';
 import '../../core/session.dart';
 import '../../ui/theme.dart';
 import '../../ui/enrollment_trust.dart';
+import '../../ui/form_page.dart';
 import '../../ui/layout.dart';
 import '../../ui/widgets.dart';
 import '../auth/install_page.dart';
@@ -41,36 +42,28 @@ class _HostsPageState extends State<HostsPage> {
   }
 
   Future<void> _add() async {
-    final mode = await showDialog<String>(
-      context: context,
-      builder: (context) => SimpleDialog(
+    final mode = await pushFormPage<String>(
+      context,
+      (context) => FormPage(
         title: const Text('新增主机'),
-        children: [
-          SimpleDialogOption(
-            onPressed: () => Navigator.pop(context, 'paste'),
-            child: const Padding(
-              padding: EdgeInsets.symmetric(vertical: 6),
-              child: ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.content_paste_outlined),
-                title: Text('粘贴 enrollment'),
-                subtitle: Text('已经有 daemon 导出的 enroll.json'),
-              ),
+        maxWidth: 520,
+        child: Column(
+          children: [
+            ListTile(
+              leading: const Icon(Icons.content_paste_outlined),
+              title: const Text('粘贴 enrollment'),
+              subtitle: const Text('已经有 daemon 导出的 enroll.json'),
+              onTap: () => Navigator.pop(context, 'paste'),
             ),
-          ),
-          SimpleDialogOption(
-            onPressed: () => Navigator.pop(context, 'ssh'),
-            child: const Padding(
-              padding: EdgeInsets.symmetric(vertical: 6),
-              child: ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.terminal),
-                title: Text('通过 SSH 安装'),
-                subtitle: Text('复用起始页的安装向导，自动导入凭据'),
-              ),
+            const Divider(),
+            ListTile(
+              leading: const Icon(Icons.terminal),
+              title: const Text('通过 SSH 安装'),
+              subtitle: const Text('复用起始页的安装向导，自动导入凭据'),
+              onTap: () => Navigator.pop(context, 'ssh'),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
     if (mode == null) return;
@@ -94,11 +87,11 @@ class _HostsPageState extends State<HostsPage> {
       return;
     }
     if (!mounted) return;
-    final created = await showDialog<HostRecord>(
-      context: context,
-      builder: (_) => _HostEditDialog(store: _hosts),
+    final created = await pushFormPage<HostRecord>(
+      context,
+      (_) => _HostEditPage(store: _hosts),
     );
-    if (created == null) return;
+    if (created == null || !mounted) return;
     _afterChange();
     if (created.id == _hosts.activeId) {
       await widget.onSwitchHost(created);
@@ -108,11 +101,11 @@ class _HostsPageState extends State<HostsPage> {
   }
 
   Future<void> _edit(HostRecord host) async {
-    final updated = await showDialog<HostRecord>(
-      context: context,
-      builder: (_) => _HostEditDialog(store: _hosts, existing: host),
+    final updated = await pushFormPage<HostRecord>(
+      context,
+      (_) => _HostEditPage(store: _hosts, existing: host),
     );
-    if (updated == null) return;
+    if (updated == null || !mounted) return;
     _afterChange();
     if (updated.id == _hosts.activeId && !_sameCredentials(host, updated)) {
       await widget.onSwitchHost(updated);
@@ -299,17 +292,17 @@ class _HostCard extends StatelessWidget {
   }
 }
 
-class _HostEditDialog extends StatefulWidget {
-  const _HostEditDialog({required this.store, this.existing});
+class _HostEditPage extends StatefulWidget {
+  const _HostEditPage({required this.store, this.existing});
 
   final HostStore store;
   final HostRecord? existing;
 
   @override
-  State<_HostEditDialog> createState() => _HostEditDialogState();
+  State<_HostEditPage> createState() => _HostEditPageState();
 }
 
-class _HostEditDialogState extends State<_HostEditDialog> {
+class _HostEditPageState extends State<_HostEditPage> {
   late final TextEditingController _alias;
   late final TextEditingController _bundle;
   bool _activate = false;
@@ -353,6 +346,7 @@ class _HostEditDialogState extends State<_HostEditDialog> {
       } else {
         throw const FormatException('请粘贴 daemon 的 enroll.json');
       }
+      if (!mounted) return;
       final existing = widget.existing;
       final HostRecord result;
       if (existing == null) {
@@ -375,7 +369,7 @@ class _HostEditDialogState extends State<_HostEditDialog> {
           widget.store.setActive(existing.id);
         }
       }
-      if (mounted) Navigator.of(context, rootNavigator: true).pop(result);
+      if (mounted) Navigator.of(context).pop(result);
     } on FormatException catch (error) {
       setState(() => _error = error.message);
     } catch (error) {
@@ -387,79 +381,12 @@ class _HostEditDialogState extends State<_HostEditDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    return FormPage(
       title: Text(_isEdit ? '编辑主机' : '新增主机'),
-      content: DialogBody(
-        maxWidth: 520,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              TextField(
-                controller: _alias,
-                decoration: const InputDecoration(
-                  labelText: '主机别名',
-                  hintText: '例如 edge-node（留空则使用端点主机名）',
-                ),
-              ),
-              const SizedBox(height: 14),
-              if (!_isEdit || _bundle.text.isNotEmpty)
-                Text(
-                  'ENROLLMENT JSON',
-                  style: TextStyle(
-                    fontFamily: 'DejaVu Sans Mono',
-                    fontSize: 10.5,
-                    letterSpacing: 1,
-                    color: hampanelMuted,
-                  ),
-                ),
-              if (!_isEdit || _bundle.text.isNotEmpty)
-                const SizedBox(height: 8),
-              if (!_isEdit || _bundle.text.isNotEmpty)
-                TextField(
-                  controller: _bundle,
-                  minLines: _isEdit ? 4 : 8,
-                  maxLines: 12,
-                  style: monospace,
-                  decoration: InputDecoration(
-                    hintStyle: monospace.copyWith(color: hampanelMuted),
-                    hintText: _isEdit
-                        ? '留空保持现有凭据'
-                        : '{ "endpoint": "...", ... }',
-                    alignLabelWithHint: true,
-                  ),
-                ),
-              const SizedBox(height: 8),
-              Text(
-                '凭据包含 CA、客户端证书与私钥，仅保存在本机 hosts 数据库。',
-                style: TextStyle(fontSize: 11.5, color: hampanelMuted),
-              ),
-              if (!_isEdit) ...[
-                const SizedBox(height: 10),
-                CheckboxListTile(
-                  value: _activate,
-                  onChanged: (value) =>
-                      setState(() => _activate = value ?? false),
-                  controlAffinity: ListTileControlAffinity.leading,
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text(
-                    '保存后立即切换到该主机',
-                    style: TextStyle(fontSize: 12.5),
-                  ),
-                ),
-              ],
-              if (_error != null) ...[
-                const SizedBox(height: 6),
-                ErrorBanner(message: _error!),
-              ],
-            ],
-          ),
-        ),
-      ),
+      maxWidth: 520,
+      busy: _busy,
       actions: [
-        TextButton(
+        OutlinedButton(
           onPressed: _busy ? null : () => Navigator.of(context).pop(),
           child: const Text('取消'),
         ),
@@ -469,6 +396,65 @@ class _HostEditDialogState extends State<_HostEditDialog> {
           label: Text(_isEdit ? '保存' : '添加'),
         ),
       ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            controller: _alias,
+            decoration: const InputDecoration(
+              labelText: '主机别名',
+              hintText: '例如 edge-node（留空则使用端点主机名）',
+            ),
+          ),
+          const SizedBox(height: 14),
+          if (!_isEdit || _bundle.text.isNotEmpty)
+            Text(
+              'ENROLLMENT JSON',
+              style: TextStyle(
+                fontFamily: 'DejaVu Sans Mono',
+                fontSize: 10.5,
+                letterSpacing: 1,
+                color: hampanelMuted,
+              ),
+            ),
+          if (!_isEdit || _bundle.text.isNotEmpty) const SizedBox(height: 8),
+          if (!_isEdit || _bundle.text.isNotEmpty)
+            TextField(
+              controller: _bundle,
+              minLines: _isEdit ? 4 : 8,
+              maxLines: 12,
+              style: monospace,
+              decoration: InputDecoration(
+                hintStyle: monospace.copyWith(color: hampanelMuted),
+                hintText: _isEdit ? '留空保持现有凭据' : '{ "endpoint": "...", ... }',
+                alignLabelWithHint: true,
+              ),
+            ),
+          const SizedBox(height: 8),
+          Text(
+            '凭据包含 CA、客户端证书与私钥，仅保存在本机 hosts 数据库。',
+            style: TextStyle(fontSize: 11.5, color: hampanelMuted),
+          ),
+          if (!_isEdit) ...[
+            const SizedBox(height: 10),
+            CheckboxListTile(
+              value: _activate,
+              onChanged: (value) => setState(() => _activate = value ?? false),
+              controlAffinity: ListTileControlAffinity.leading,
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: const Text(
+                '保存后立即切换到该主机',
+                style: TextStyle(fontSize: 12.5),
+              ),
+            ),
+          ],
+          if (_error != null) ...[
+            const SizedBox(height: 6),
+            ErrorBanner(message: _error!),
+          ],
+        ],
+      ),
     );
   }
 }

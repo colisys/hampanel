@@ -175,7 +175,7 @@ class _ServerPickerPageState extends State<ServerPickerPage> {
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           OutlinedButton.icon(
-                            onPressed: () => showClientUpdateDialog(context),
+                            onPressed: () => showClientUpdatePage(context),
                             icon: const Icon(Icons.system_update_alt, size: 16),
                             label: Text('管理端更新 · v$fullClientVersion'),
                           ),

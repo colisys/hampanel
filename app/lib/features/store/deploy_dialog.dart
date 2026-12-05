@@ -1,83 +1,91 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../ui/widgets.dart';
 import '../../core/models/store_app.dart';
+import '../../ui/form_page.dart';
 import '../../ui/theme.dart';
+import '../../ui/widgets.dart';
 
-Future<Map<String, String>?> showDeployDialog(
+Future<Map<String, String>?> showDeployPage(
   BuildContext context,
   StoreApp app,
-) async {
-  final controllers = <String, TextEditingController>{
-    for (final param in app.params)
+) {
+  return pushFormPage<Map<String, String>>(
+    context,
+    (_) => _DeployPage(app: app),
+  );
+}
+
+class _DeployPage extends StatefulWidget {
+  const _DeployPage({required this.app});
+
+  final StoreApp app;
+
+  @override
+  State<_DeployPage> createState() => _DeployPageState();
+}
+
+class _DeployPageState extends State<_DeployPage> {
+  late final _controllers = <String, TextEditingController>{
+    for (final param in widget.app.params)
       param.key: TextEditingController(text: param.defaultValue),
   };
 
-  final submitted = await showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
+  @override
+  void dispose() {
+    for (final controller in _controllers.values) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = widget.app;
+    return FormPage(
       title: Text('部署 ${app.name}'),
-      content: DialogBody(
-        maxWidth: 520,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '容器通过当前容器引擎（Docker/Podman）的 Compose 启动。端口冲突或镜像拉取失败会在结果中显示。',
-              style: TextStyle(
-                fontSize: 11.5,
-                color: hampanelMuted,
-                height: 1.5,
-              ),
-            ),
-            const SizedBox(height: 16),
-            for (final param in app.params) ...[
-              TextField(
-                controller: controllers[param.key],
-                keyboardType: param.isPort
-                    ? TextInputType.number
-                    : param.isPassword
-                    ? TextInputType.visiblePassword
-                    : TextInputType.text,
-                decoration: InputDecoration(
-                  labelText: param.label,
-                  hintText: param.isPassword ? '留空自动生成随机密码' : null,
-                  helperText: param.isPassword ? '部署完成后会显示实际使用的密码' : null,
-                ),
-              ),
-              const SizedBox(height: 12),
-            ],
-          ],
-        ),
-      ),
+      maxWidth: 520,
       actions: [
         TextButton(
-          onPressed: () => Navigator.pop(context, false),
+          onPressed: () => Navigator.pop(context),
           child: const Text('取消'),
         ),
         FilledButton(
-          onPressed: () => Navigator.pop(context, true),
+          onPressed: () => Navigator.pop(context, <String, String>{
+            for (final entry in _controllers.entries)
+              entry.key: entry.value.text.trim(),
+          }),
           child: const Text('部署'),
         ),
       ],
-    ),
-  );
-
-  if (submitted != true) {
-    for (final controller in controllers.values) {
-      controller.dispose();
-    }
-    return null;
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '容器通过当前容器引擎（Docker/Podman）的 Compose 启动。端口冲突或镜像拉取失败会在结果中显示。',
+            style: TextStyle(fontSize: 11.5, color: hampanelMuted, height: 1.5),
+          ),
+          const SizedBox(height: 16),
+          for (final param in app.params) ...[
+            TextField(
+              controller: _controllers[param.key],
+              keyboardType: param.isPort
+                  ? TextInputType.number
+                  : param.isPassword
+                  ? TextInputType.visiblePassword
+                  : TextInputType.text,
+              decoration: InputDecoration(
+                labelText: param.label,
+                hintText: param.isPassword ? '留空自动生成随机密码' : null,
+                helperText: param.isPassword ? '部署完成后会显示实际使用的密码' : null,
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+        ],
+      ),
+    );
   }
-
-  final values = <String, String>{
-    for (final entry in controllers.entries) entry.key: entry.value.text.trim(),
-  };
-  for (final controller in controllers.values) {
-    controller.dispose();
-  }
-  return values;
 }
 
 Future<void> showDeployedDialog(

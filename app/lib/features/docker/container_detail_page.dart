@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_client.dart';
 import '../../core/models/docker.dart';
+import '../../ui/form_page.dart';
 import '../../ui/layout.dart';
 import '../../ui/log_page.dart';
 import '../../ui/remote_picker.dart';
@@ -105,9 +106,9 @@ class _ContainerDetailPageState extends State<ContainerDetailPage>
     try {
       final results = await Future.wait<Object?>([
         _api.getJson('/api/v1/docker/containers/$_lookup'),
-        _api.getJson('/api/v1/docker/networks').catchError(
-          (Object _) => <String, dynamic>{},
-        ),
+        _api
+            .getJson('/api/v1/docker/networks')
+            .catchError((Object _) => <String, dynamic>{}),
       ]);
       if (!mounted) return;
       final detail = DockerContainerDetail.fromJson(
@@ -146,15 +147,10 @@ class _ContainerDetailPageState extends State<ContainerDetailPage>
     _hostname.text = detail.hostname;
     _domainname.text = detail.domainname;
     _user.text = detail.user;
-    _entrypoint.text = detail.entrypoint.isEmpty
-        ? ''
-        : detail.entrypoint.first;
+    _entrypoint.text = detail.entrypoint.isEmpty ? '' : detail.entrypoint.first;
     // Docker's --entrypoint replaces the entrypoint with a single value, so
     // the remaining entrypoint arguments stay in front of the command.
-    _command.text = [
-      ...detail.entrypoint.skip(1),
-      ...detail.command,
-    ].join(' ');
+    _command.text = [...detail.entrypoint.skip(1), ...detail.command].join(' ');
     _cpus.text = detail.cpus == null ? '' : '${detail.cpus}';
     _memory.text = detail.memory == null
         ? ''
@@ -230,7 +226,8 @@ class _ContainerDetailPageState extends State<ContainerDetailPage>
     }
     final cpus = double.tryParse(_cpus.text.trim());
     final memoryMb = int.tryParse(_memory.text.trim());
-    final restart = _restart == 'on-failure' &&
+    final restart =
+        _restart == 'on-failure' &&
             int.tryParse(_restartMax.text.trim()) != null
         ? 'on-failure:${int.parse(_restartMax.text.trim())}'
         : _restart;
@@ -358,9 +355,10 @@ class _ContainerDetailPageState extends State<ContainerDetailPage>
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              detail?.name ?? (_lookup == widget.containerId
-                  ? widget.initial?.name ?? '容器详情'
-                  : _lookup),
+              detail?.name ??
+                  (_lookup == widget.containerId
+                      ? widget.initial?.name ?? '容器详情'
+                      : _lookup),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
@@ -425,7 +423,8 @@ class _ContainerDetailPageState extends State<ContainerDetailPage>
               Padding(
                 padding: pageContentPadding(context, top: 6),
                 child: ErrorBanner(
-                  message: '该容器由 Compose（${detail.composeProject}）管理，'
+                  message:
+                      '该容器由 Compose（${detail.composeProject}）管理，'
                       '请在编排页面修改，这里只读。',
                   onRetry: _load,
                 ),
@@ -461,8 +460,7 @@ class _ContainerDetailPageState extends State<ContainerDetailPage>
                   ActionDockItem(
                     icon: Icons.save_outlined,
                     label: '保存',
-                    onPressed:
-                        _saving || detail.composeProject.isNotEmpty
+                    onPressed: _saving || detail.composeProject.isNotEmpty
                         ? null
                         : _save,
                   ),
@@ -515,10 +513,7 @@ class _ContainerDetailPageState extends State<ContainerDetailPage>
             style: TextStyle(fontSize: 11.5, color: hampanelMuted),
           ),
           const Spacer(),
-          Text(
-            '重建后生效',
-            style: TextStyle(fontSize: 11, color: hampanelMuted),
-          ),
+          Text('重建后生效', style: TextStyle(fontSize: 11, color: hampanelMuted)),
         ],
       ),
     );
@@ -623,7 +618,7 @@ class _ContainerDetailPageState extends State<ContainerDetailPage>
           hint: '例如 1.1.1.1 或 8.8.8.8',
           onAdd: () async {
             final value = await _input('添加 DNS', 'DNS 服务器地址');
-            if (value != null) setState(() => _dns.add(value));
+            if (value != null && mounted) setState(() => _dns.add(value));
           },
           onRemove: (index) => setState(() => _dns.removeAt(index)),
         ),
@@ -670,57 +665,11 @@ class _ContainerDetailPageState extends State<ContainerDetailPage>
     var protocol = initial?.protocol ?? 'tcp';
     if (protocol.isEmpty) protocol = 'tcp';
     final form = GlobalKey<FormState>();
-    final port = await showDialog<DockerPort>(
-      context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
+    final port = await pushFormPage<DockerPort>(
+      context,
+      (context) => FormPage(
         title: Text(index == null ? '添加端口映射' : '编辑端口映射'),
-        content: DialogBody(
-          maxWidth: 420,
-          child: Form(
-            key: form,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextFormField(
-                  initialValue: hostIp,
-                  decoration: const InputDecoration(labelText: '主机 IP'),
-                  onChanged: (value) => hostIp = value.trim(),
-                  validator: (_) => hostIp.isEmpty ||
-                          InternetAddress.tryParse(hostIp) != null
-                      ? null
-                      : 'IP 地址无效',
-                ),
-                TextFormField(
-                  initialValue: hostPort,
-                  decoration: const InputDecoration(
-                    labelText: '主机端口',
-                    hintText: '留空自动分配',
-                  ),
-                  onChanged: (value) => hostPort = value.trim(),
-                  validator: (_) => hostPort.isEmpty || _validPort(hostPort)
-                      ? null
-                      : '端口无效',
-                ),
-                TextFormField(
-                  initialValue: containerPort,
-                  decoration: const InputDecoration(labelText: '容器端口'),
-                  onChanged: (value) => containerPort = value.trim(),
-                  validator: (_) => _validPort(containerPort) ? null : '端口无效',
-                ),
-                DropdownButtonFormField<String>(
-                  initialValue: protocol,
-                  decoration: const InputDecoration(labelText: '协议'),
-                  items: [
-                    for (final value in {'tcp', 'udp', 'sctp', protocol})
-                      DropdownMenuItem(value: value, child: Text(value)),
-                  ],
-                  onChanged: (value) => protocol = value ?? 'tcp',
-                ),
-              ],
-            ),
-          ),
-        ),
+        maxWidth: 560,
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
@@ -728,17 +677,61 @@ class _ContainerDetailPageState extends State<ContainerDetailPage>
           ),
           FilledButton(
             onPressed: () {
-              if (!form.currentState!.validate()) return;
-              Navigator.of(context).pop(DockerPort(
-                hostIp: hostIp,
-                hostPort: hostPort,
-                containerPort: containerPort,
-                protocol: protocol,
-              ));
+              if (form.currentState?.validate() != true) return;
+              Navigator.of(context).pop(
+                DockerPort(
+                  hostIp: hostIp,
+                  hostPort: hostPort,
+                  containerPort: containerPort,
+                  protocol: protocol,
+                ),
+              );
             },
             child: const Text('保存'),
           ),
         ],
+        child: Form(
+          key: form,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                initialValue: hostIp,
+                decoration: const InputDecoration(labelText: '主机 IP'),
+                onChanged: (value) => hostIp = value.trim(),
+                validator: (_) =>
+                    hostIp.isEmpty || InternetAddress.tryParse(hostIp) != null
+                    ? null
+                    : 'IP 地址无效',
+              ),
+              TextFormField(
+                initialValue: hostPort,
+                decoration: const InputDecoration(
+                  labelText: '主机端口',
+                  hintText: '留空自动分配',
+                ),
+                onChanged: (value) => hostPort = value.trim(),
+                validator: (_) =>
+                    hostPort.isEmpty || _validPort(hostPort) ? null : '端口无效',
+              ),
+              TextFormField(
+                initialValue: containerPort,
+                decoration: const InputDecoration(labelText: '容器端口'),
+                onChanged: (value) => containerPort = value.trim(),
+                validator: (_) => _validPort(containerPort) ? null : '端口无效',
+              ),
+              DropdownButtonFormField<String>(
+                initialValue: protocol,
+                decoration: const InputDecoration(labelText: '协议'),
+                items: [
+                  for (final value in {'tcp', 'udp', 'sctp', protocol})
+                    DropdownMenuItem(value: value, child: Text(value)),
+                ],
+                onChanged: (value) => protocol = value ?? 'tcp',
+              ),
+            ],
+          ),
+        ),
       ),
     );
     if (port == null || !mounted) return;
@@ -812,18 +805,12 @@ class _ContainerDetailPageState extends State<ContainerDetailPage>
                   ),
                   items: const [
                     DropdownMenuItem(value: 'no', child: Text('不自动重启')),
-                    DropdownMenuItem(
-                      value: 'always',
-                      child: Text('始终重启'),
-                    ),
+                    DropdownMenuItem(value: 'always', child: Text('始终重启')),
                     DropdownMenuItem(
                       value: 'unless-stopped',
                       child: Text('除非手动停止'),
                     ),
-                    DropdownMenuItem(
-                      value: 'on-failure',
-                      child: Text('失败时重启'),
-                    ),
+                    DropdownMenuItem(value: 'on-failure', child: Text('失败时重启')),
                   ],
                   onChanged: (value) =>
                       setState(() => _restart = value ?? 'no'),
@@ -850,16 +837,14 @@ class _ContainerDetailPageState extends State<ContainerDetailPage>
           spacing: 4,
           children: [
             TextButton.icon(
-              onPressed: () => setState(
-                () => _mounts.add(_MountEntry(type: 'bind')),
-              ),
+              onPressed: () =>
+                  setState(() => _mounts.add(_MountEntry(type: 'bind'))),
               icon: const Icon(Icons.create_new_folder_outlined, size: 15),
               label: const Text('目录'),
             ),
             TextButton.icon(
-              onPressed: () => setState(
-                () => _mounts.add(_MountEntry(type: 'volume')),
-              ),
+              onPressed: () =>
+                  setState(() => _mounts.add(_MountEntry(type: 'volume'))),
               icon: const Icon(Icons.save_outlined, size: 15),
               label: const Text('卷'),
             ),
@@ -929,9 +914,7 @@ class _ContainerDetailPageState extends State<ContainerDetailPage>
                   readOnly: true,
                   decoration: InputDecoration(
                     labelText: mount.type == 'volume' ? '存储卷' : '本地目录',
-                    hintText: mount.type == 'volume'
-                        ? '选择一个卷'
-                        : '/srv/data',
+                    hintText: mount.type == 'volume' ? '选择一个卷' : '/srv/data',
                     isDense: true,
                   ),
                 ),
@@ -1011,7 +994,7 @@ class _ContainerDetailPageState extends State<ContainerDetailPage>
         title: '主机映射',
         trailing: TextButton.icon(
           onPressed: () async {
-            final value = await _hostMappingDialog();
+            final value = await _editHostMapping();
             if (value != null && mounted) setState(() => _addHosts.add(value));
           },
           icon: const Icon(Icons.add, size: 15),
@@ -1037,7 +1020,7 @@ class _ContainerDetailPageState extends State<ContainerDetailPage>
                     _editableRow(
                       label: _addHosts[index],
                       onEdit: () async {
-                        final value = await _hostMappingDialog(
+                        final value = await _editHostMapping(
                           initial: _addHosts[index],
                         );
                         if (value != null && mounted) {
@@ -1145,8 +1128,8 @@ class _ContainerDetailPageState extends State<ContainerDetailPage>
         title: '环境变量',
         trailing: TextButton.icon(
           onPressed: () async {
-            final value = await _keyValueDialog('添加环境变量');
-            if (value != null) setState(() => _env.add(value));
+            final value = await _editKeyValue('添加环境变量');
+            if (value != null && mounted) setState(() => _env.add(value));
           },
           icon: const Icon(Icons.add, size: 15),
           label: const Text('添加'),
@@ -1162,11 +1145,11 @@ class _ContainerDetailPageState extends State<ContainerDetailPage>
                     _keyValueRow(
                       value: _env[index],
                       onEdit: () async {
-                        final changed = await _keyValueDialog(
+                        final changed = await _editKeyValue(
                           '编辑环境变量',
                           initial: _env[index],
                         );
-                        if (changed != null) {
+                        if (changed != null && mounted) {
                           setState(() => _env[index] = changed);
                         }
                       },
@@ -1180,7 +1163,7 @@ class _ContainerDetailPageState extends State<ContainerDetailPage>
         title: '标签',
         trailing: TextButton.icon(
           onPressed: () async {
-            final value = await _keyValueDialog('添加标签');
+            final value = await _editKeyValue('添加标签');
             if (value != null && mounted) setState(() => _labels.add(value));
           },
           icon: const Icon(Icons.add, size: 15),
@@ -1197,7 +1180,7 @@ class _ContainerDetailPageState extends State<ContainerDetailPage>
                     _keyValueRow(
                       value: _labels[index],
                       onEdit: () async {
-                        final value = await _keyValueDialog(
+                        final value = await _editKeyValue(
                           '编辑标签',
                           initial: _labels[index],
                         );
@@ -1329,10 +1312,7 @@ class _ContainerDetailPageState extends State<ContainerDetailPage>
       children: [
         for (var index = 0; index < values.length; index++)
           Chip(
-            label: Text(
-              values[index],
-              style: const TextStyle(fontSize: 11.5),
-            ),
+            label: Text(values[index], style: const TextStyle(fontSize: 11.5)),
             onDeleted: () => onRemove(index),
           ),
         TextButton.icon(
@@ -1345,15 +1325,15 @@ class _ContainerDetailPageState extends State<ContainerDetailPage>
   }
 
   Future<String?> _input(String title, String label) {
-    return textInputDialog(context, title: title, label: label);
+    return textInputPage(context, title: title, label: label);
   }
 
-  Future<String?> _keyValueDialog(String title, {String? initial}) {
-    return _pairDialog(title, '名称', '值', '=', initial: initial);
+  Future<String?> _editKeyValue(String title, {String? initial}) {
+    return _editPair(title, '名称', '值', '=', initial: initial);
   }
 
-  Future<String?> _hostMappingDialog({String? initial}) {
-    return _pairDialog(
+  Future<String?> _editHostMapping({String? initial}) {
+    return _editPair(
       initial == null ? '添加主机映射' : '编辑主机映射',
       '主机名',
       'IP 地址',
@@ -1363,7 +1343,7 @@ class _ContainerDetailPageState extends State<ContainerDetailPage>
     );
   }
 
-  Future<String?> _pairDialog(
+  Future<String?> _editPair(
     String title,
     String firstLabel,
     String secondLabel,
@@ -1376,30 +1356,11 @@ class _ContainerDetailPageState extends State<ContainerDetailPage>
     final split = equals >= 0 ? equals : entry.indexOf(separator);
     var first = split < 0 ? entry : entry.substring(0, split);
     var second = split < 0 ? '' : entry.substring(split + 1);
-    return showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
+    return pushFormPage<String>(
+      context,
+      (context) => FormPage(
         title: Text(title),
-        content: DialogBody(
-          maxWidth: 420,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextFormField(
-                initialValue: first,
-                onChanged: (value) => first = value,
-                decoration: InputDecoration(labelText: firstLabel),
-              ),
-              const SizedBox(height: 10),
-              TextFormField(
-                initialValue: second,
-                onChanged: (value) => second = value,
-                decoration: InputDecoration(labelText: secondLabel),
-              ),
-            ],
-          ),
-        ),
+        maxWidth: 560,
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
@@ -1409,7 +1370,8 @@ class _ContainerDetailPageState extends State<ContainerDetailPage>
             onPressed: () {
               final key = first.trim();
               final value = requireValue ? second.trim() : second;
-              if (key.isEmpty || key.contains(separator) ||
+              if (key.isEmpty ||
+                  key.contains(separator) ||
                   (requireValue && InternetAddress.tryParse(value) == null)) {
                 return;
               }
@@ -1418,6 +1380,22 @@ class _ContainerDetailPageState extends State<ContainerDetailPage>
             child: const Text('保存'),
           ),
         ],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextFormField(
+              initialValue: first,
+              onChanged: (value) => first = value,
+              decoration: InputDecoration(labelText: firstLabel),
+            ),
+            const SizedBox(height: 10),
+            TextFormField(
+              initialValue: second,
+              onChanged: (value) => second = value,
+              decoration: InputDecoration(labelText: secondLabel),
+            ),
+          ],
+        ),
       ),
     );
   }

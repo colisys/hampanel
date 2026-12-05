@@ -5,6 +5,7 @@ import '../../core/client_settings.dart';
 import '../../core/client_update.dart';
 import '../../core/external.dart';
 import '../../core/format.dart';
+import '../../ui/form_page.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 
@@ -243,22 +244,19 @@ class _ClientUpdatePanelState extends State<ClientUpdatePanel> {
   }
 }
 
-Future<void> showClientUpdateDialog(BuildContext context) {
-  return showDialog<void>(
-    context: context,
-    builder: (context) => AlertDialog(
+Future<void> showClientUpdatePage(BuildContext context) {
+  return pushFormPage<void>(
+    context,
+    (context) => FormPage(
       title: const Text('管理端更新'),
-      content: DialogBody(
-        maxWidth: 560,
-        maxHeight: 560,
-        child: const SingleChildScrollView(child: ClientUpdatePanel()),
-      ),
+      maxWidth: 560,
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('关闭'),
         ),
       ],
+      child: const ClientUpdatePanel(),
     ),
   );
 }

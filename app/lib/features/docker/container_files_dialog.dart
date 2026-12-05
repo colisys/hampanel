@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_client.dart';
+import '../../ui/form_page.dart';
 import '../../ui/remote_picker.dart';
 import '../../core/models/docker.dart';
 import '../../ui/theme.dart';
@@ -124,30 +125,30 @@ class _ContainerFilesDialogState extends State<ContainerFilesDialog> {
   }
 
   Future<void> _mkdir() async {
-    final name = await textInputDialog(context, title: '新建文件夹', label: '文件夹名称');
-    if (name == null || name.trim().isEmpty) return;
+    final name = await textInputPage(context, title: '新建文件夹', label: '文件夹名称');
+    if (!mounted || name == null || name.trim().isEmpty) return;
     try {
       await _api.postJson('$_base/mkdir', {'path': _join(name.trim())});
-      await _load(_path);
+      if (mounted) await _load(_path);
     } catch (error) {
       _toast(describeError(error));
     }
   }
 
   Future<void> _rename(_FileEntry entry) async {
-    final name = await textInputDialog(
+    final name = await textInputPage(
       context,
       title: '重命名',
       label: '新名称',
       initial: entry.name,
     );
-    if (name == null || name.trim().isEmpty) return;
+    if (!mounted || name == null || name.trim().isEmpty) return;
     try {
       await _api.postJson('$_base/rename', {
         'from': _join(entry.name),
         'to': _join(name.trim()),
       });
-      await _load(_path);
+      if (mounted) await _load(_path);
     } catch (error) {
       _toast(describeError(error));
     }
@@ -170,7 +171,7 @@ class _ContainerFilesDialogState extends State<ContainerFilesDialog> {
       if (map['ok'] != true) {
         throw StateError(map['output'] as String? ?? '删除失败');
       }
-      await _load(_path);
+      if (mounted) await _load(_path);
     } catch (error) {
       _toast(describeError(error));
     }
@@ -195,7 +196,7 @@ class _ContainerFilesDialogState extends State<ContainerFilesDialog> {
       final bytes = await file.readAsBytes();
       final name = file.uri.pathSegments.last;
       await _api.uploadBytes('$_base/upload', {'path': _join(name)}, bytes);
-      await _load(_path);
+      if (mounted) await _load(_path);
       _toast('已上传 $name');
     } catch (error) {
       _toast(describeError(error));
@@ -207,7 +208,7 @@ class _ContainerFilesDialogState extends State<ContainerFilesDialog> {
         Platform.environment['HOME'] ??
         Platform.environment['USERPROFILE'] ??
         '';
-    final target = await pathInputDialog(
+    final target = await pathInputPage(
       context,
       title: '下载 ${entry.name}',
       label: '保存到本机路径',
@@ -215,7 +216,7 @@ class _ContainerFilesDialogState extends State<ContainerFilesDialog> {
       allowFiles: true,
       initial: home.isEmpty ? entry.name : '$home/Downloads/${entry.name}',
     );
-    if (target == null || target.trim().isEmpty) return;
+    if (!mounted || target == null || target.trim().isEmpty) return;
     try {
       final bytes = await _api.downloadToBytes('$_base/download', {
         'path': _join(entry.name),

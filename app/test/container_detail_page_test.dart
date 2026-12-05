@@ -80,7 +80,8 @@ void main() {
     await tester.enterText(field('静态 IP 地址'), '192.0.2.10');
     await tester.enterText(field('MAC 地址'), '02:42:00:00:00:10');
     await tap(find.text('8080:80/tcp'));
-    expect(find.text('编辑端口映射'), findsOneWidget);
+    expect(find.widgetWithText(AppBar, '编辑端口映射'), findsOneWidget);
+    expect(find.byType(AlertDialog), findsNothing);
     await tester.enterText(field('主机端口'), '9090');
     await tap(find.text('保存'));
 

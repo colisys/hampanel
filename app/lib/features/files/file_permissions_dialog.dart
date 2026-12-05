@@ -1,13 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_client.dart';
+import '../../ui/form_page.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 
 /// Edits the classic nine permission bits plus owner and group. The metadata
 /// comes from `/api/v1/files/meta`, which runs `file(1)` on the host.
-class FilePermissionsDialog extends StatefulWidget {
-  const FilePermissionsDialog({
+class FilePermissionsPage extends StatefulWidget {
+  const FilePermissionsPage({
     super.key,
     required this.api,
     required this.path,
@@ -21,12 +22,11 @@ class FilePermissionsDialog extends StatefulWidget {
   final Map<String, dynamic> meta;
 
   @override
-  State<FilePermissionsDialog> createState() => _FilePermissionsDialogState();
+  State<FilePermissionsPage> createState() => _FilePermissionsPageState();
 }
 
-class _FilePermissionsDialogState extends State<FilePermissionsDialog> {
-  late int _bits =
-      (widget.meta['mode_bits'] as num?)?.toInt() ?? 0x1A4;
+class _FilePermissionsPageState extends State<FilePermissionsPage> {
+  late int _bits = (widget.meta['mode_bits'] as num?)?.toInt() ?? 0x1A4;
   late int? _uid = (widget.meta['uid'] as num?)?.toInt();
   late int? _gid = (widget.meta['gid'] as num?)?.toInt();
   List<Map<String, dynamic>> _users = const [];
@@ -111,131 +111,12 @@ class _FilePermissionsDialogState extends State<FilePermissionsDialog> {
   Widget build(BuildContext context) {
     final mime = widget.meta['mime'] as String? ?? '';
     final kind = widget.meta['kind'] as String? ?? '';
-    return AlertDialog(
-      title: Text('权限 · ${widget.name}'),
-      content: DialogBody(
-        maxWidth: 520,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                mime.isEmpty ? kind : '$kind · $mime',
-                style: TextStyle(fontSize: 11, color: hampanelMuted),
-              ),
-              const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: hampanelSurfaceAlt,
-                  border: Border.all(color: hampanelBorder),
-                  borderRadius: BorderRadius.circular(3),
-                ),
-                child: Row(
-                  children: [
-                    Text(
-                      _symbolic,
-                      style: monospace.copyWith(fontSize: 14),
-                    ),
-                    const Spacer(),
-                    Text(
-                      _octal,
-                      style: monospace.copyWith(
-                        fontSize: 12,
-                        color: hampanelMuted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              _permissionGrid(),
-              const SizedBox(height: 14),
-              FormRow(
-                children: [
-                  DropdownButtonFormField<int>(
-                    initialValue: _uid,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: '用户',
-                      isDense: true,
-                    ),
-                    items: [
-                      if (_uid != null &&
-                          !_users.any((user) => (user['id'] as num?)?.toInt() == _uid))
-                        DropdownMenuItem(
-                          value: _uid,
-                          child: Text(
-                            '${widget.meta['owner'] ?? _uid} ($_uid)',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      for (final user in _users)
-                        DropdownMenuItem(
-                          value: (user['id'] as num?)?.toInt() ?? 0,
-                          child: Text(
-                            '${user['name']} (${user['id']})',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                    ],
-                    onChanged: _loadingAccounts
-                        ? null
-                        : (value) => setState(() => _uid = value),
-                  ),
-                  DropdownButtonFormField<int>(
-                    initialValue: _gid,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: '用户组',
-                      isDense: true,
-                    ),
-                    items: [
-                      if (_gid != null &&
-                          !_groups.any((group) => (group['id'] as num?)?.toInt() == _gid))
-                        DropdownMenuItem(
-                          value: _gid,
-                          child: Text(
-                            '${widget.meta['group'] ?? _gid} ($_gid)',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      for (final group in _groups)
-                        DropdownMenuItem(
-                          value: (group['id'] as num?)?.toInt() ?? 0,
-                          child: Text(
-                            '${group['name']} (${group['id']})',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                    ],
-                    onChanged: _loadingAccounts
-                        ? null
-                        : (value) => setState(() => _gid = value),
-                  ),
-                ],
-              ),
-              if (_error != null) ...[
-                const SizedBox(height: 10),
-                Text(
-                  _error!,
-                  style: TextStyle(fontSize: 11.5, color: hampanelDanger),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
+    return FormPage(
+      title: Text('权限 · ${widget.name}', overflow: TextOverflow.ellipsis),
+      maxWidth: 520,
+      busy: _saving,
       actions: [
-        TextButton(
+        OutlinedButton(
           onPressed: _saving ? null : () => Navigator.of(context).pop(),
           child: const Text('取消'),
         ),
@@ -244,12 +125,121 @@ class _FilePermissionsDialogState extends State<FilePermissionsDialog> {
           child: Text(_saving ? '保存中…' : '保存'),
         ),
       ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            mime.isEmpty ? kind : '$kind · $mime',
+            style: TextStyle(fontSize: 11, color: hampanelMuted),
+          ),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: hampanelSurfaceAlt,
+              border: Border.all(color: hampanelBorder),
+              borderRadius: BorderRadius.circular(3),
+            ),
+            child: Row(
+              children: [
+                Text(_symbolic, style: monospace.copyWith(fontSize: 14)),
+                const Spacer(),
+                Text(
+                  _octal,
+                  style: monospace.copyWith(fontSize: 12, color: hampanelMuted),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          _permissionGrid(),
+          const SizedBox(height: 14),
+          FormRow(
+            children: [
+              DropdownButtonFormField<int>(
+                initialValue: _uid,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: '用户',
+                  isDense: true,
+                ),
+                items: [
+                  if (_uid != null &&
+                      !_users.any(
+                        (user) => (user['id'] as num?)?.toInt() == _uid,
+                      ))
+                    DropdownMenuItem(
+                      value: _uid,
+                      child: Text(
+                        '${widget.meta['owner'] ?? _uid} ($_uid)',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  for (final user in _users)
+                    DropdownMenuItem(
+                      value: (user['id'] as num?)?.toInt() ?? 0,
+                      child: Text(
+                        '${user['name']} (${user['id']})',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+                onChanged: _loadingAccounts
+                    ? null
+                    : (value) => setState(() => _uid = value),
+              ),
+              DropdownButtonFormField<int>(
+                initialValue: _gid,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: '用户组',
+                  isDense: true,
+                ),
+                items: [
+                  if (_gid != null &&
+                      !_groups.any(
+                        (group) => (group['id'] as num?)?.toInt() == _gid,
+                      ))
+                    DropdownMenuItem(
+                      value: _gid,
+                      child: Text(
+                        '${widget.meta['group'] ?? _gid} ($_gid)',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  for (final group in _groups)
+                    DropdownMenuItem(
+                      value: (group['id'] as num?)?.toInt() ?? 0,
+                      child: Text(
+                        '${group['name']} (${group['id']})',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+                onChanged: _loadingAccounts
+                    ? null
+                    : (value) => setState(() => _gid = value),
+              ),
+            ],
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              _error!,
+              style: TextStyle(fontSize: 11.5, color: hampanelDanger),
+            ),
+          ],
+        ],
+      ),
     );
   }
 
   Widget _permissionGrid() {
-    Widget header(String label) => SizedBox(
-      width: 58,
+    Widget header(String label) => Expanded(
       child: Text(
         label,
         textAlign: TextAlign.center,
@@ -258,8 +248,7 @@ class _FilePermissionsDialogState extends State<FilePermissionsDialog> {
     );
 
     Widget row(String label, int shift) {
-      Widget box(int flag) => SizedBox(
-        width: 58,
+      Widget box(int flag) => Expanded(
         child: Center(
           child: Checkbox(
             value: (_bits >> (shift + flag)) & 1 != 0,
@@ -275,6 +264,7 @@ class _FilePermissionsDialogState extends State<FilePermissionsDialog> {
         child: Row(
           children: [
             Expanded(
+              flex: 2,
               child: Text(label, style: const TextStyle(fontSize: 12.5)),
             ),
             box(2),
@@ -295,7 +285,7 @@ class _FilePermissionsDialogState extends State<FilePermissionsDialog> {
         children: [
           Row(
             children: [
-              const Expanded(child: SizedBox()),
+              const Expanded(flex: 2, child: SizedBox()),
               header('读'),
               header('写'),
               header('执行'),

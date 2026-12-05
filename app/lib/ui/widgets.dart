@@ -407,42 +407,6 @@ Future<bool> confirmDialog(
   return result ?? false;
 }
 
-Future<String?> textInputDialog(
-  BuildContext context, {
-  required String title,
-  required String label,
-  String initial = '',
-  bool multiline = false,
-  String confirmLabel = '确定',
-}) async {
-  final controller = TextEditingController(text: initial);
-  final result = await showDialog<String>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text(title),
-      content: DialogBody(
-        maxWidth: 460,
-        child: TextField(
-          controller: controller,
-          autofocus: true,
-          minLines: multiline ? 4 : 1,
-          maxLines: multiline ? 12 : 1,
-          decoration: InputDecoration(labelText: label),
-        ),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: Text('取消')),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, controller.text),
-          child: Text(confirmLabel),
-        ),
-      ],
-    ),
-  );
-  controller.dispose();
-  return result;
-}
-
 /// Comic screentone: a sparse dot grid used as the empty-state backdrop.
 class Halftone extends StatelessWidget {
   const Halftone({

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api_client.dart';
 import '../../core/models/cron.dart';
 import '../../core/session.dart';
+import '../../ui/form_page.dart';
 import '../../ui/layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
@@ -63,41 +64,39 @@ class _CronPageState extends State<CronPage> {
   }
 
   Future<void> _add() async {
-    final kind = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
+    final kind = await pushFormPage<String>(
+      context,
+      (context) => FormPage(
         title: const Text('新增计划任务'),
-        content: DialogBody(
-          maxWidth: 460,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ListTile(
-                leading: const Icon(Icons.dashboard_customize_outlined),
-                title: const Text('面板任务'),
-                subtitle: const Text('选择证书、软件服务或维护检查'),
-                onTap: () => Navigator.pop(context, 'panel'),
-              ),
-              const Divider(height: 1),
-              ListTile(
-                leading: const Icon(Icons.terminal_outlined),
-                title: const Text('普通任务'),
-                subtitle: const Text('自定义 crontab 命令'),
-                onTap: () => Navigator.pop(context, 'user'),
-              ),
-            ],
-          ),
-        ),
+        maxWidth: 460,
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
             child: const Text('取消'),
           ),
         ],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.dashboard_customize_outlined),
+              title: const Text('面板任务'),
+              subtitle: const Text('选择证书、软件服务或维护检查'),
+              onTap: () => Navigator.pop(context, 'panel'),
+            ),
+            const Divider(height: 1),
+            ListTile(
+              leading: const Icon(Icons.terminal_outlined),
+              title: const Text('普通任务'),
+              subtitle: const Text('自定义 crontab 命令'),
+              onTap: () => Navigator.pop(context, 'user'),
+            ),
+          ],
+        ),
       ),
     );
-    if (kind == null) return;
+    if (kind == null || !mounted) return;
     if (kind == 'panel') {
       await _addPanelJob();
     } else {
@@ -110,16 +109,10 @@ class _CronPageState extends State<CronPage> {
       _toast('当前平台或 daemon 未提供面板任务');
       return;
     }
-    final compact = MediaQuery.sizeOf(context).width < kCompactBreakpoint;
-    final editor = _PanelJobEditor(jobs: _panelJobs, fullPage: compact);
-    final result = compact
-        ? await Navigator.of(
-            context,
-          ).push<_PanelJobSelection>(MaterialPageRoute(builder: (_) => editor))
-        : await showDialog<_PanelJobSelection>(
-            context: context,
-            builder: (_) => editor,
-          );
+    final result = await pushFormPage<_PanelJobSelection>(
+      context,
+      (_) => _PanelJobEditor(jobs: _panelJobs),
+    );
     if (result == null || !mounted) return;
     final (:job, :schedule) = result;
     try {
@@ -136,43 +129,15 @@ class _CronPageState extends State<CronPage> {
 
   Future<void> _addUserJob() async {
     var schedule = '0 3 * * *';
-    final commandController = TextEditingController();
-    final submitted = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
+    var command = '';
+    final submitted = await pushFormPage<bool>(
+      context,
+      (context) => FormPage(
         title: const Text('新增普通任务'),
-        content: DialogBody(
-          maxWidth: 680,
-          maxHeight: 620,
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                CronBuilder(
-                  initial: schedule,
-                  onChanged: (value) => schedule = value,
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: commandController,
-                  style: monospace,
-                  decoration: const InputDecoration(
-                    labelText: '命令',
-                    hintText: '/usr/local/bin/backup.sh',
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  'Linux 写入面板托管的 root crontab 区块；Windows 映射为任务计划程序。',
-                  style: TextStyle(fontSize: 11, color: hampanelMuted),
-                ),
-              ],
-            ),
-          ),
-        ),
+        maxWidth: 680,
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context, false),
+            onPressed: () => Navigator.pop(context),
             child: const Text('取消'),
           ),
           FilledButton(
@@ -180,21 +145,43 @@ class _CronPageState extends State<CronPage> {
             child: const Text('创建'),
           ),
         ],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            CronBuilder(
+              initial: schedule,
+              onChanged: (value) => schedule = value,
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              onChanged: (value) => command = value,
+              style: monospace,
+              decoration: const InputDecoration(
+                labelText: '命令',
+                hintText: '/usr/local/bin/backup.sh',
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'Linux 写入面板托管的 root crontab 区块；Windows 映射为任务计划程序。',
+              style: TextStyle(fontSize: 11, color: hampanelMuted),
+            ),
+          ],
+        ),
       ),
     );
-    if (submitted == true) {
+    if (submitted == true && mounted) {
       try {
         await _api.postJson('/api/v1/cron', {
           'schedule': schedule.trim(),
-          'command': commandController.text.trim(),
+          'command': command.trim(),
           'kind': 'user',
         });
-        await _load();
+        if (mounted) await _load();
       } catch (error) {
         _toast(describeError(error));
       }
     }
-    commandController.dispose();
   }
 
   Future<void> _delete(CronEntry entry) async {
@@ -216,9 +203,8 @@ class _CronPageState extends State<CronPage> {
 
   void _toast(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   List<CronEntry> get _visible {
@@ -362,10 +348,9 @@ class _CronPageState extends State<CronPage> {
 typedef _PanelJobSelection = ({CronPanelJob job, String schedule});
 
 class _PanelJobEditor extends StatefulWidget {
-  const _PanelJobEditor({required this.jobs, required this.fullPage});
+  const _PanelJobEditor({required this.jobs});
 
   final List<CronPanelJob> jobs;
-  final bool fullPage;
 
   @override
   State<_PanelJobEditor> createState() => _PanelJobEditorState();
@@ -430,21 +415,9 @@ class _PanelJobEditorState extends State<_PanelJobEditor> {
       onPressed: () => Navigator.pop(context, (job: _job, schedule: _schedule)),
       child: const Text('创建'),
     );
-    if (widget.fullPage) {
-      return Scaffold(
-        appBar: AppBar(title: title),
-        body: SafeArea(
-          child: _form([
-            ...fields,
-            const SizedBox(height: 20),
-            create,
-          ], padding: pageContentPadding(context, top: 16)),
-        ),
-      );
-    }
-    return AlertDialog(
+    return FormPage(
       title: title,
-      content: DialogBody(maxWidth: 680, maxHeight: 620, child: _form(fields)),
+      maxWidth: 680,
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
@@ -452,15 +425,10 @@ class _PanelJobEditorState extends State<_PanelJobEditor> {
         ),
         create,
       ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: fields,
+      ),
     );
   }
-
-  Widget _form(List<Widget> fields, {EdgeInsets? padding}) =>
-      SingleChildScrollView(
-        padding: padding,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: fields,
-        ),
-      );
 }

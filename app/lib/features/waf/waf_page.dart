@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api_client.dart';
 import '../../core/models/waf_status.dart';
 import '../../core/session.dart';
+import '../../ui/form_page.dart';
 import '../../ui/theme.dart';
 import '../../ui/layout.dart';
 import '../../ui/log_page.dart';
@@ -19,8 +20,7 @@ class WafPage extends StatefulWidget {
   State<WafPage> createState() => _WafPageState();
 }
 
-class _WafPageState extends State<WafPage>
-    with SingleTickerProviderStateMixin {
+class _WafPageState extends State<WafPage> with SingleTickerProviderStateMixin {
   late final TabController _sectionTabs;
   WafStatus? _status;
   bool _loading = true;
@@ -63,10 +63,7 @@ class _WafPageState extends State<WafPage>
   @override
   void initState() {
     super.initState();
-    _sectionTabs = TabController(
-      length: _sectionLabels.length,
-      vsync: this,
-    );
+    _sectionTabs = TabController(length: _sectionLabels.length, vsync: this);
     _load();
   }
 
@@ -148,9 +145,11 @@ class _WafPageState extends State<WafPage>
       final task = await center.submit('waf.install', title: '构建 WAF');
       if (!mounted) return;
       _toast('已提交任务：${task.title}');
-      unawaited(center.waitFor(task.id).then((_) {
-        if (mounted) _load();
-      }));
+      unawaited(
+        center.waitFor(task.id).then((_) {
+          if (mounted) _load();
+        }),
+      );
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
@@ -263,9 +262,11 @@ class _WafPageState extends State<WafPage>
       );
       if (!mounted) return;
       _toast('已提交任务：${task.title}');
-      unawaited(center.waitFor(task.id).then((_) {
-        if (mounted) _load();
-      }));
+      unawaited(
+        center.waitFor(task.id).then((_) {
+          if (mounted) _load();
+        }),
+      );
     } catch (error) {
       if (!mounted) return;
       _toast(describeError(error));
@@ -375,32 +376,13 @@ class _WafPageState extends State<WafPage>
     final catalog = _catalog;
     if (catalog == null) return;
     final selected = Set<String>.from(_geoipSelected);
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
+    final saved = await pushFormPage<bool>(
+      context,
+      (context) => StatefulBuilder(
+        builder: (context, setDialogState) => FormPage(
           title: const Text('选择 GeoIP 国家/地区（拒绝）'),
-          content: DialogBody(
-            maxWidth: 520,
-            maxHeight: 460,
-            child: ListView(
-              children: [
-                for (final country in catalog.countries)
-                  CheckboxListTile(
-                    dense: true,
-                    value: selected.contains(country.code),
-                    title: Text('${country.name}  (${country.code})'),
-                    onChanged: (value) => setDialogState(() {
-                      if (value == true) {
-                        selected.add(country.code);
-                      } else {
-                        selected.remove(country.code);
-                      }
-                    }),
-                  ),
-              ],
-            ),
-          ),
+          maxWidth: 520,
+          scrollable: false,
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -411,6 +393,23 @@ class _WafPageState extends State<WafPage>
               child: const Text('确定'),
             ),
           ],
+          child: ListView(
+            children: [
+              for (final country in catalog.countries)
+                CheckboxListTile(
+                  dense: true,
+                  value: selected.contains(country.code),
+                  title: Text('${country.name}  (${country.code})'),
+                  onChanged: (value) => setDialogState(() {
+                    if (value == true) {
+                      selected.add(country.code);
+                    } else {
+                      selected.remove(country.code);
+                    }
+                  }),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -424,9 +423,9 @@ class _WafPageState extends State<WafPage>
     if (catalog == null) return;
     final selected = Set<String>.from(_geositeSelected);
     var search = '';
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (context) => StatefulBuilder(
+    final saved = await pushFormPage<bool>(
+      context,
+      (context) => StatefulBuilder(
         builder: (context, setDialogState) {
           final filtered = catalog.geosite
               .where(
@@ -436,48 +435,10 @@ class _WafPageState extends State<WafPage>
                     item.id.toLowerCase().contains(search.toLowerCase()),
               )
               .toList();
-          return AlertDialog(
+          return FormPage(
             title: const Text('选择 GeoSite 分类（拒绝）'),
-            content: DialogBody(
-              maxWidth: 620,
-              maxHeight: 520,
-              child: Column(
-                children: [
-                  TextField(
-                    decoration: const InputDecoration(
-                      labelText: '搜索名称或标签',
-                      prefixIcon: Icon(Icons.search),
-                    ),
-                    onChanged: (value) =>
-                        setDialogState(() => search = value.trim()),
-                  ),
-                  const SizedBox(height: 6),
-                  Expanded(
-                    child: ListView(
-                      children: [
-                        for (final item in filtered)
-                          CheckboxListTile(
-                            dense: true,
-                            value: selected.contains(item.id),
-                            title: Text('${item.name}  (${item.id})'),
-                            subtitle: Text(
-                              item.category,
-                              style: const TextStyle(fontSize: 10.5),
-                            ),
-                            onChanged: (value) => setDialogState(() {
-                              if (value == true) {
-                                selected.add(item.id);
-                              } else {
-                                selected.remove(item.id);
-                              }
-                            }),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            maxWidth: 620,
+            scrollable: false,
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context, false),
@@ -488,6 +449,42 @@ class _WafPageState extends State<WafPage>
                 child: const Text('确定'),
               ),
             ],
+            child: Column(
+              children: [
+                TextField(
+                  decoration: const InputDecoration(
+                    labelText: '搜索名称或标签',
+                    prefixIcon: Icon(Icons.search),
+                  ),
+                  onChanged: (value) =>
+                      setDialogState(() => search = value.trim()),
+                ),
+                const SizedBox(height: 6),
+                Expanded(
+                  child: ListView(
+                    children: [
+                      for (final item in filtered)
+                        CheckboxListTile(
+                          dense: true,
+                          value: selected.contains(item.id),
+                          title: Text('${item.name}  (${item.id})'),
+                          subtitle: Text(
+                            item.category,
+                            style: const TextStyle(fontSize: 10.5),
+                          ),
+                          onChanged: (value) => setDialogState(() {
+                            if (value == true) {
+                              selected.add(item.id);
+                            } else {
+                              selected.remove(item.id);
+                            }
+                          }),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           );
         },
       ),
@@ -508,62 +505,12 @@ class _WafPageState extends State<WafPage>
           '${existing?.upstreamPort ?? int.tryParse(_upstreamPort.text) ?? 80}',
     );
     var routeMode = existing?.mode ?? 'inherit';
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
+    final saved = await pushFormPage<bool>(
+      context,
+      (context) => StatefulBuilder(
+        builder: (context, setDialogState) => FormPage(
           title: Text(existing == null ? '新增站点策略' : '编辑站点策略'),
-          content: DialogBody(
-            maxWidth: 620,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                FormRow(
-                  flex: const [3, 2],
-                  children: [
-                    TextField(
-                      controller: name,
-                      decoration: const InputDecoration(labelText: '策略名称'),
-                    ),
-                    DropdownButtonFormField<String>(
-                      initialValue: routeMode,
-                      decoration: const InputDecoration(labelText: 'WAF 模式'),
-                      items: const [
-                        DropdownMenuItem(value: 'inherit', child: Text('继承全局')),
-                        DropdownMenuItem(value: 'off', child: Text('关闭')),
-                        DropdownMenuItem(value: 'detect', child: Text('检测')),
-                        DropdownMenuItem(value: 'enforce', child: Text('拦截')),
-                      ],
-                      onChanged: (value) =>
-                          setDialogState(() => routeMode = value ?? 'inherit'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: hosts,
-                  decoration: const InputDecoration(
-                    labelText: '域名（逗号分隔，支持 *.example.com）',
-                  ),
-                ),
-                const SizedBox(height: 8),
-                FormRow(
-                  flex: const [3, 2],
-                  children: [
-                    TextField(
-                      controller: upstreamHost,
-                      decoration: const InputDecoration(labelText: '上游主机'),
-                    ),
-                    TextField(
-                      controller: upstreamPort,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: '上游端口'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
+          maxWidth: 620,
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -574,6 +521,54 @@ class _WafPageState extends State<WafPage>
               child: const Text('保存'),
             ),
           ],
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              FormRow(
+                flex: const [3, 2],
+                children: [
+                  TextField(
+                    controller: name,
+                    decoration: const InputDecoration(labelText: '策略名称'),
+                  ),
+                  DropdownButtonFormField<String>(
+                    initialValue: routeMode,
+                    decoration: const InputDecoration(labelText: 'WAF 模式'),
+                    items: const [
+                      DropdownMenuItem(value: 'inherit', child: Text('继承全局')),
+                      DropdownMenuItem(value: 'off', child: Text('关闭')),
+                      DropdownMenuItem(value: 'detect', child: Text('检测')),
+                      DropdownMenuItem(value: 'enforce', child: Text('拦截')),
+                    ],
+                    onChanged: (value) =>
+                        setDialogState(() => routeMode = value ?? 'inherit'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: hosts,
+                decoration: const InputDecoration(
+                  labelText: '域名（逗号分隔，支持 *.example.com）',
+                ),
+              ),
+              const SizedBox(height: 8),
+              FormRow(
+                flex: const [3, 2],
+                children: [
+                  TextField(
+                    controller: upstreamHost,
+                    decoration: const InputDecoration(labelText: '上游主机'),
+                  ),
+                  TextField(
+                    controller: upstreamPort,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: '上游端口'),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -640,9 +635,11 @@ class _WafPageState extends State<WafPage>
             IconButton(
               tooltip: 'Web 蜜罐管理',
               icon: const Icon(Icons.hive_outlined),
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                builder: (_) => const HoneypotPage(initialMode: 'web'),
-              )),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const HoneypotPage(initialMode: 'web'),
+                ),
+              ),
             ),
             PageRefreshButton(onPressed: _load),
           ],
@@ -919,16 +916,12 @@ class _WafPageState extends State<WafPage>
                   final window = TextField(
                     controller: _bruteWindow,
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: '统计窗口（秒）',
-                    ),
+                    decoration: const InputDecoration(labelText: '统计窗口（秒）'),
                   );
                   final ban = TextField(
                     controller: _bruteBan,
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: '封禁时长（秒）',
-                    ),
+                    decoration: const InputDecoration(labelText: '封禁时长（秒）'),
                   );
                   if (constraints.maxWidth < 600) {
                     return Column(

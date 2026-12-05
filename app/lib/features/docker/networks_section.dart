@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api_client.dart';
 import '../../core/models/docker.dart';
 import '../../core/session.dart';
+import '../../ui/form_page.dart';
 import '../../ui/theme.dart';
 import '../../ui/layout.dart';
 import '../../ui/widgets.dart';
@@ -61,11 +62,12 @@ class _NetworksSectionState extends State<NetworksSection> {
   }
 
   Future<void> _create() async {
-    final created = await showDialog<bool>(
-      context: context,
-      builder: (context) => _NetworkDialog(api: _api),
+    final api = _api;
+    final created = await pushFormPage<bool>(
+      context,
+      (_) => _NetworkPage(api: api),
     );
-    if (created == true) {
+    if (mounted && created == true) {
       _toast('网络已创建');
       await _load();
     }
@@ -235,16 +237,16 @@ class _NetworksSectionState extends State<NetworksSection> {
   }
 }
 
-class _NetworkDialog extends StatefulWidget {
-  const _NetworkDialog({required this.api});
+class _NetworkPage extends StatefulWidget {
+  const _NetworkPage({required this.api});
 
   final ApiClient api;
 
   @override
-  State<_NetworkDialog> createState() => _NetworkDialogState();
+  State<_NetworkPage> createState() => _NetworkPageState();
 }
 
-class _NetworkDialogState extends State<_NetworkDialog> {
+class _NetworkPageState extends State<_NetworkPage> {
   final _name = TextEditingController();
   final _subnet = TextEditingController();
   final _gateway = TextEditingController();
@@ -265,6 +267,7 @@ class _NetworkDialogState extends State<_NetworkDialog> {
   }
 
   Future<void> _save() async {
+    if (_saving) return;
     if (_name.text.trim().isEmpty) {
       setState(() => _error = '网络名称不能为空');
       return;
@@ -294,71 +297,10 @@ class _NetworkDialogState extends State<_NetworkDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    return FormPage(
       title: const Text('创建网络'),
-      content: DialogBody(
-        maxWidth: 480,
-        child: SingleChildScrollView(
-          child: Column(
-            children: [
-              TextField(
-                controller: _name,
-                decoration: const InputDecoration(labelText: '名称'),
-              ),
-              const SizedBox(height: 10),
-              DropdownButtonFormField<String>(
-                initialValue: _driver,
-                decoration: const InputDecoration(labelText: '驱动'),
-                items: const [
-                  DropdownMenuItem(value: 'bridge', child: Text('bridge')),
-                  DropdownMenuItem(value: 'overlay', child: Text('overlay')),
-                  DropdownMenuItem(value: 'macvlan', child: Text('macvlan')),
-                  DropdownMenuItem(value: 'ipvlan', child: Text('ipvlan')),
-                  DropdownMenuItem(value: 'host', child: Text('host')),
-                  DropdownMenuItem(value: 'none', child: Text('none')),
-                ],
-                onChanged: (value) =>
-                    setState(() => _driver = value ?? 'bridge'),
-              ),
-              const SizedBox(height: 10),
-              FormRow(
-                children: [
-                  TextField(
-                    controller: _subnet,
-                    decoration: const InputDecoration(
-                      labelText: '子网（可选）',
-                      hintText: '172.20.0.0/16',
-                    ),
-                  ),
-                  TextField(
-                    controller: _gateway,
-                    decoration: const InputDecoration(
-                      labelText: '网关（可选）',
-                      hintText: '172.20.0.1',
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _labels,
-                minLines: 2,
-                maxLines: 4,
-                decoration: const InputDecoration(
-                  labelText: '标签（每行 KEY=VALUE）',
-                ),
-              ),
-              if (_error != null) ...[
-                const SizedBox(height: 10),
-                Text(
-                  _error!,
-                  style: TextStyle(fontSize: 12, color: hampanelDanger),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
+      maxWidth: 640,
+      busy: _saving,
       actions: [
         TextButton(
           onPressed: _saving ? null : () => Navigator.pop(context),
@@ -369,6 +311,61 @@ class _NetworkDialogState extends State<_NetworkDialog> {
           child: Text(_saving ? '保存中…' : '创建'),
         ),
       ],
+      child: Column(
+        children: [
+          TextField(
+            controller: _name,
+            decoration: const InputDecoration(labelText: '名称'),
+          ),
+          const SizedBox(height: 10),
+          DropdownButtonFormField<String>(
+            initialValue: _driver,
+            decoration: const InputDecoration(labelText: '驱动'),
+            items: const [
+              DropdownMenuItem(value: 'bridge', child: Text('bridge')),
+              DropdownMenuItem(value: 'overlay', child: Text('overlay')),
+              DropdownMenuItem(value: 'macvlan', child: Text('macvlan')),
+              DropdownMenuItem(value: 'ipvlan', child: Text('ipvlan')),
+              DropdownMenuItem(value: 'host', child: Text('host')),
+              DropdownMenuItem(value: 'none', child: Text('none')),
+            ],
+            onChanged: (value) => setState(() => _driver = value ?? 'bridge'),
+          ),
+          const SizedBox(height: 10),
+          FormRow(
+            children: [
+              TextField(
+                controller: _subnet,
+                decoration: const InputDecoration(
+                  labelText: '子网（可选）',
+                  hintText: '172.20.0.0/16',
+                ),
+              ),
+              TextField(
+                controller: _gateway,
+                decoration: const InputDecoration(
+                  labelText: '网关（可选）',
+                  hintText: '172.20.0.1',
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _labels,
+            minLines: 2,
+            maxLines: 4,
+            decoration: const InputDecoration(labelText: '标签（每行 KEY=VALUE）'),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              _error!,
+              style: TextStyle(fontSize: 12, color: hampanelDanger),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

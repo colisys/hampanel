@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../ui/form_page.dart';
+
 import '../../core/api_client.dart';
 import '../../core/models/site.dart';
 import '../../core/session.dart';
@@ -71,11 +73,6 @@ class _SitesPageState extends State<SitesPage> {
     final api = _api;
     final runtimes = await _loadRuntimes(api);
     if (!mounted) return;
-    final nameController = TextEditingController();
-    final domainsController = TextEditingController();
-    final rootController = TextEditingController(text: '/var/www');
-    final targetController = TextEditingController(text: '127.0.0.1:3000');
-    final portController = TextEditingController(text: '80');
     var kind = 'static';
     var webhookTarget = '';
     var webhookMode = _list?.webhookTargets.contains('upstream') == true
@@ -101,170 +98,20 @@ class _SitesPageState extends State<SitesPage> {
       }
     }
     if (!mounted) return;
+    final nameController = TextEditingController();
+    final domainsController = TextEditingController();
+    final rootController = TextEditingController(text: '/var/www');
+    final targetController = TextEditingController(text: '127.0.0.1:3000');
+    final portController = TextEditingController(text: '80');
     String? webhookError;
     var runtimeId = runtimes.isNotEmpty ? runtimes.first.id : '';
 
-    final submitted = await showDialog<bool>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          scrollable: true,
+    final submitted = await pushFormPage<bool>(
+      context,
+      (context) => StatefulBuilder(
+        builder: (context, update) => FormPage(
           title: const Text('新建站点'),
-          content: DialogBody(
-            maxWidth: 560,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<String>(
-                  initialValue: kind,
-                  decoration: const InputDecoration(labelText: '站点类型'),
-                  items: [
-                    if (isWebhookProvider(_list?.webserver) &&
-                        _list!.webhookTargets.isNotEmpty)
-                      const DropdownMenuItem(
-                        value: 'webhook',
-                        child: Text('Webhook'),
-                      ),
-                    DropdownMenuItem(value: 'static', child: Text('静态网站')),
-                    DropdownMenuItem(
-                      value: 'reverse_proxy',
-                      child: Text('反向代理'),
-                    ),
-                    DropdownMenuItem(value: 'tcp_proxy', child: Text('TCP 代理')),
-                    DropdownMenuItem(value: 'udp_proxy', child: Text('UDP 代理')),
-                    DropdownMenuItem(value: 'runtime', child: Text('运行环境')),
-                    DropdownMenuItem(value: 'subsite', child: Text('子网站')),
-                  ],
-                  onChanged: (value) =>
-                      setDialogState(() => kind = value ?? 'static'),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: nameController,
-                  decoration: const InputDecoration(labelText: '站点标识（英文 slug）'),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: domainsController,
-                  decoration: const InputDecoration(
-                    labelText: '域名',
-                    hintText: 'example.com, www.example.com',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                if (kind == 'static' || kind == 'subsite')
-                  RemotePathField(
-                    api: _api,
-                    controller: rootController,
-                    label: '站点根目录',
-                    hintText: '/var/www/example',
-                  ),
-                if (kind == 'reverse_proxy' ||
-                    kind == 'tcp_proxy' ||
-                    kind == 'udp_proxy')
-                  TextField(
-                    controller: targetController,
-                    decoration: const InputDecoration(
-                      labelText: '上游地址',
-                      hintText: '127.0.0.1:3000',
-                    ),
-                  ),
-                if (kind == 'webhook') ...[
-                  DropdownButtonFormField<String>(
-                    initialValue: webhookMode,
-                    decoration: const InputDecoration(labelText: '回调目标'),
-                    items: [
-                      if (_list?.webhookTargets.contains('upstream') == true)
-                        const DropdownMenuItem(
-                          value: 'upstream',
-                          child: Text('外部上游'),
-                        ),
-                      if (_list?.webhookTargets.contains('cron') == true)
-                        const DropdownMenuItem(
-                          value: 'cron',
-                          child: Text('内部计划任务'),
-                        ),
-                    ],
-                    onChanged: (value) => setDialogState(() {
-                      webhookMode = value ?? webhookMode;
-                      webhookError = null;
-                    }),
-                  ),
-                  if (webhookMode == 'cron')
-                    DropdownButtonFormField<String>(
-                      initialValue: cronEntries.contains(cronId)
-                          ? cronId
-                          : null,
-                      decoration: InputDecoration(
-                        labelText: '已有 Cron ID',
-                        errorText: webhookError,
-                        helperText: cronEntries.isEmpty
-                            ? '暂无可用任务，请先创建计划任务'
-                            : null,
-                      ),
-                      items: [
-                        for (final id in cronEntries)
-                          DropdownMenuItem(value: id, child: Text(id)),
-                      ],
-                      onChanged: (value) =>
-                          setDialogState(() => cronId = value ?? ''),
-                    ),
-                  if (webhookMode == 'cron')
-                    CronTlsFields(
-                      certificate: certificate,
-                      privateKeyPath: keyPath,
-                      sites: _list?.sites ?? const [],
-                      onChanged: (cert, key) => setDialogState(() {
-                        certificate = cert;
-                        keyPath = key;
-                        webhookError = null;
-                      }),
-                    ),
-                  if (webhookMode == 'upstream')
-                    TextFormField(
-                      key: const ValueKey('webhookTarget'),
-                      initialValue: webhookTarget,
-                      decoration: InputDecoration(
-                        labelText: '固定上游地址',
-                        hintText: 'https://example.com:8443',
-                        errorText: webhookError,
-                      ),
-                      onChanged: (value) => setDialogState(() {
-                        webhookTarget = value;
-                        webhookError = null;
-                      }),
-                    ),
-                  const Text('含 token 的回调 URL 是凭据，请勿公开或写入日志。'),
-                ],
-                if (kind == 'runtime')
-                  DropdownButtonFormField<String>(
-                    initialValue: runtimes.any((item) => item.id == runtimeId)
-                        ? runtimeId
-                        : null,
-                    decoration: const InputDecoration(labelText: '运行环境'),
-                    items: [
-                      for (final runtime in runtimes)
-                        DropdownMenuItem(
-                          value: runtime.id,
-                          child: Text(
-                            '${runtime.name} · ${runtime.status}',
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                    ],
-                    onChanged: (value) =>
-                        setDialogState(() => runtimeId = value ?? ''),
-                  ),
-                const SizedBox(height: 12),
-                if (kind != 'webhook' || webhookMode != 'cron')
-                  TextField(
-                    controller: portController,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'HTTP 监听端口'),
-                  ),
-              ],
-            ),
-          ),
+          maxWidth: 560,
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -275,24 +122,24 @@ class _SitesPageState extends State<SitesPage> {
                 if (kind == 'webhook') {
                   if (webhookMode == 'upstream' &&
                       !isWebhookOrigin(webhookTarget)) {
-                    setDialogState(() => webhookError = webhookOriginHint);
+                    update(() => webhookError = webhookOriginHint);
                     return;
                   }
                   if (webhookMode == 'cron' &&
                       (!isWebhookTlsPath(certificate) ||
                           !isWebhookTlsPath(keyPath))) {
-                    setDialogState(() => webhookError = '请填写证书链和私钥的服务器绝对路径');
+                    update(() => webhookError = '请填写证书链和私钥的服务器绝对路径');
                     return;
                   }
                   if (webhookMode == 'cron' &&
                       !domainsController.text
                           .split(RegExp(r'[,\s]+'))
                           .any((d) => d.isNotEmpty)) {
-                    setDialogState(() => webhookError = '请填写证书覆盖的回调域名');
+                    update(() => webhookError = '请填写证书覆盖的回调域名');
                     return;
                   }
                   if (webhookMode == 'cron' && !cronEntries.contains(cronId)) {
-                    setDialogState(() => webhookError = '请选择已有的 Cron ID');
+                    update(() => webhookError = '请选择已有的 Cron ID');
                     return;
                   }
                 }
@@ -301,11 +148,162 @@ class _SitesPageState extends State<SitesPage> {
               child: const Text('创建'),
             ),
           ],
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<String>(
+                isExpanded: true,
+                initialValue: kind,
+                decoration: const InputDecoration(labelText: '站点类型'),
+                items: [
+                  if (isWebhookProvider(_list?.webserver) &&
+                      _list!.webhookTargets.isNotEmpty)
+                    const DropdownMenuItem(
+                      value: 'webhook',
+                      child: Text('Webhook'),
+                    ),
+                  DropdownMenuItem(value: 'static', child: Text('静态网站')),
+                  DropdownMenuItem(value: 'reverse_proxy', child: Text('反向代理')),
+                  DropdownMenuItem(value: 'tcp_proxy', child: Text('TCP 代理')),
+                  DropdownMenuItem(value: 'udp_proxy', child: Text('UDP 代理')),
+                  DropdownMenuItem(value: 'runtime', child: Text('运行环境')),
+                  DropdownMenuItem(value: 'subsite', child: Text('子网站')),
+                ],
+                onChanged: (value) => update(() => kind = value ?? 'static'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: nameController,
+                decoration: const InputDecoration(labelText: '站点标识（英文 slug）'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: domainsController,
+                decoration: const InputDecoration(
+                  labelText: '域名',
+                  hintText: 'example.com, www.example.com',
+                ),
+              ),
+              const SizedBox(height: 12),
+              if (kind == 'static' || kind == 'subsite')
+                RemotePathField(
+                  api: api,
+                  controller: rootController,
+                  label: '站点根目录',
+                  hintText: '/var/www/example',
+                ),
+              if (kind == 'reverse_proxy' ||
+                  kind == 'tcp_proxy' ||
+                  kind == 'udp_proxy')
+                TextField(
+                  controller: targetController,
+                  decoration: const InputDecoration(
+                    labelText: '上游地址',
+                    hintText: '127.0.0.1:3000',
+                  ),
+                ),
+              if (kind == 'webhook') ...[
+                DropdownButtonFormField<String>(
+                  isExpanded: true,
+                  initialValue: webhookMode,
+                  decoration: const InputDecoration(labelText: '回调目标'),
+                  items: [
+                    if (_list?.webhookTargets.contains('upstream') == true)
+                      const DropdownMenuItem(
+                        value: 'upstream',
+                        child: Text('外部上游'),
+                      ),
+                    if (_list?.webhookTargets.contains('cron') == true)
+                      const DropdownMenuItem(
+                        value: 'cron',
+                        child: Text('内部计划任务'),
+                      ),
+                  ],
+                  onChanged: (value) => update(() {
+                    webhookMode = value ?? webhookMode;
+                    webhookError = null;
+                  }),
+                ),
+                if (webhookMode == 'cron')
+                  DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    initialValue: cronEntries.contains(cronId) ? cronId : null,
+                    decoration: InputDecoration(
+                      labelText: '已有 Cron ID',
+                      errorText: webhookError,
+                      helperText: cronEntries.isEmpty
+                          ? '暂无可用任务，请先创建计划任务'
+                          : null,
+                    ),
+                    items: [
+                      for (final id in cronEntries)
+                        DropdownMenuItem(
+                          value: id,
+                          child: Text(id, overflow: TextOverflow.ellipsis),
+                        ),
+                    ],
+                    onChanged: (value) => update(() => cronId = value ?? ''),
+                  ),
+                if (webhookMode == 'cron')
+                  CronTlsFields(
+                    certificate: certificate,
+                    privateKeyPath: keyPath,
+                    sites: _list?.sites ?? const [],
+                    onChanged: (cert, key) => update(() {
+                      certificate = cert;
+                      keyPath = key;
+                      webhookError = null;
+                    }),
+                  ),
+                if (webhookMode == 'upstream')
+                  TextFormField(
+                    key: const ValueKey('webhookTarget'),
+                    initialValue: webhookTarget,
+                    decoration: InputDecoration(
+                      labelText: '固定上游地址',
+                      hintText: 'https://example.com:8443',
+                      errorText: webhookError,
+                    ),
+                    onChanged: (value) => update(() {
+                      webhookTarget = value;
+                      webhookError = null;
+                    }),
+                  ),
+                const Text('含 token 的回调 URL 是凭据，请勿公开或写入日志。'),
+              ],
+              if (kind == 'runtime')
+                DropdownButtonFormField<String>(
+                  isExpanded: true,
+                  initialValue: runtimes.any((item) => item.id == runtimeId)
+                      ? runtimeId
+                      : null,
+                  decoration: const InputDecoration(labelText: '运行环境'),
+                  items: [
+                    for (final runtime in runtimes)
+                      DropdownMenuItem(
+                        value: runtime.id,
+                        child: Text(
+                          '${runtime.name} · ${runtime.status}',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: (value) => update(() => runtimeId = value ?? ''),
+                ),
+              const SizedBox(height: 12),
+              if (kind != 'webhook' || webhookMode != 'cron')
+                TextField(
+                  controller: portController,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'HTTP 监听端口'),
+                ),
+            ],
+          ),
         ),
       ),
     );
 
-    if (submitted != true) {
+    if (submitted != true || !mounted) {
       nameController.dispose();
       domainsController.dispose();
       rootController.dispose();

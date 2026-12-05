@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../ui/form_page.dart';
+
 import '../../core/api_client.dart';
 import '../../core/models/site.dart';
 import '../../ui/theme.dart';
@@ -443,7 +445,7 @@ class _SiteDetailPageState extends State<SiteDetailPage> {
 
   Future<void> _uploadCertificate(String kind) async {
     final text = await _promptPem(kind == 'cert' ? '上传证书链' : '上传私钥');
-    if (text == null || text.trim().isEmpty) return;
+    if (!mounted || text == null || text.trim().isEmpty) return;
     try {
       final json = await widget.api.uploadBytes(
         '/api/v1/sites/${widget.siteName}/certificate',
@@ -460,23 +462,11 @@ class _SiteDetailPageState extends State<SiteDetailPage> {
 
   Future<String?> _promptPem(String title) async {
     final controller = TextEditingController();
-    final result = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
+    final result = await pushFormPage<String>(
+      context,
+      (context) => FormPage(
         title: Text(title),
-        content: DialogBody(
-          maxWidth: 760,
-          maxHeight: 460,
-          child: TextField(
-            controller: controller,
-            maxLines: 14,
-            style: monospace.copyWith(fontSize: 11.5),
-            decoration: const InputDecoration(
-              labelText: 'PEM 内容',
-              hintText: '-----BEGIN ...',
-            ),
-          ),
-        ),
+        maxWidth: 760,
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
@@ -487,6 +477,15 @@ class _SiteDetailPageState extends State<SiteDetailPage> {
             child: const Text('上传'),
           ),
         ],
+        child: TextField(
+          controller: controller,
+          maxLines: 14,
+          style: monospace.copyWith(fontSize: 11.5),
+          decoration: const InputDecoration(
+            labelText: 'PEM 内容',
+            hintText: '-----BEGIN ...',
+          ),
+        ),
       ),
     );
     controller.dispose();
@@ -497,34 +496,11 @@ class _SiteDetailPageState extends State<SiteDetailPage> {
     final controller = TextEditingController(
       text: [for (final name in _basicUsers) '$name:'].join('\n'),
     );
-    final submitted = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
+    final submitted = await pushFormPage<bool>(
+      context,
+      (context) => FormPage(
         title: const Text('密码访问用户'),
-        content: DialogBody(
-          maxWidth: 560,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '每行一个 username:password；保存后会替换现有用户。',
-                style: TextStyle(fontSize: 11.5, color: hampanelMuted),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: controller,
-                maxLines: 8,
-                style: monospace,
-                decoration: const InputDecoration(
-                  labelText: '用户列表',
-                  hintText: 'admin:password',
-                ),
-              ),
-            ],
-          ),
-        ),
+        maxWidth: 560,
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -535,9 +511,29 @@ class _SiteDetailPageState extends State<SiteDetailPage> {
             child: const Text('保存'),
           ),
         ],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '每行一个 username:password；保存后会替换现有用户。',
+              style: TextStyle(fontSize: 11.5, color: hampanelMuted),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: controller,
+              maxLines: 8,
+              style: monospace,
+              decoration: const InputDecoration(
+                labelText: '用户列表',
+                hintText: 'admin:password',
+              ),
+            ),
+          ],
+        ),
       ),
     );
-    if (submitted != true) {
+    if (submitted != true || !mounted) {
       controller.dispose();
       return;
     }

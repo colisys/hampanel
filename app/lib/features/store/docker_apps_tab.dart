@@ -69,7 +69,7 @@ class _DockerAppsTabState extends State<DockerAppsTab> {
   }
 
   Future<void> _deploy(StoreApp app) async {
-    final values = await showDeployDialog(context, app);
+    final values = await showDeployPage(context, app);
     if (values == null) return;
     if (!mounted) return;
     try {

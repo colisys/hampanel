@@ -326,7 +326,7 @@ class _LoginPageState extends State<LoginPage> {
                           Align(
                             alignment: Alignment.centerLeft,
                             child: TextButton.icon(
-                              onPressed: () => showClientUpdateDialog(context),
+                              onPressed: () => showClientUpdatePage(context),
                               icon: const Icon(
                                 Icons.system_update_alt,
                                 size: 16,

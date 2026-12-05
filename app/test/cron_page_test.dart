@@ -59,12 +59,7 @@ void main() {
     Future<void> openEditor() async {
       await tester.tap(find.text('新增任务').last);
       await tester.pumpAndSettle();
-      await tester.tap(
-        find.descendant(
-          of: find.byType(AlertDialog),
-          matching: find.text('面板任务'),
-        ),
-      );
+      await tester.tap(find.widgetWithText(ListTile, '面板任务'));
       await tester.pumpAndSettle();
     }
 
@@ -96,6 +91,45 @@ void main() {
     });
   });
 
+  for (final width in [390.0, 1280.0]) {
+    testWidgets('ordinary job opens an independent editor at width $width', (
+      tester,
+    ) async {
+      tester.view.physicalSize = Size(width, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final session = _Session();
+      addTearDown(session.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (_, child) => PanelScope(session: session, child: child!),
+          home: const Scaffold(body: CronPage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('新增任务').last);
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(AppBar, '新增计划任务'), findsOneWidget);
+      expect(find.byType(AlertDialog), findsNothing);
+      await tester.tap(find.widgetWithText(ListTile, '普通任务'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(AppBar, '新增普通任务'), findsOneWidget);
+      expect(find.byType(AlertDialog), findsNothing);
+      final commandField = find.widgetWithText(TextFormField, '命令');
+      await tester.ensureVisible(commandField);
+      await tester.enterText(commandField, '  echo backup  ');
+      await tester.tap(find.text('创建'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CronPage), findsOneWidget);
+      expect(session.api.posted, {
+        'schedule': '0 3 * * *',
+        'command': 'echo backup',
+        'kind': 'user',
+      });
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets(
     'switching group resets the target and posts only its catalog ID',
     (tester) async {
@@ -121,6 +155,10 @@ void main() {
         await tester.ensureVisible(item);
         await tester.tap(item);
         await tester.pumpAndSettle();
+        if (text == '面板任务') {
+          expect(find.widgetWithText(AppBar, '新增面板任务'), findsOneWidget);
+          expect(find.byType(AlertDialog), findsNothing);
+        }
       }
       expect(session.api.posted, {
         'schedule': '0 3 * * *',

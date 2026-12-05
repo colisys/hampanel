@@ -7,6 +7,7 @@ import '../../core/models/fail2ban.dart';
 import '../../core/models/software.dart';
 import '../../core/session.dart';
 import '../../ui/code_editor.dart';
+import '../../ui/form_page.dart';
 import '../../ui/layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
@@ -249,45 +250,14 @@ class _SoftwarePageState extends State<SoftwarePage>
   Future<void> _ban(Fail2banJail? jail) async {
     final jails = _fail2ban?.jails ?? const <Fail2banJail>[];
     if (jails.isEmpty) return;
-    final ipController = TextEditingController();
+    var ip = '';
     String selectedJail = jail?.name ?? jails.first.name;
-    final submitted = await showDialog<bool>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
+    final submitted = await pushFormPage<bool>(
+      context,
+      (context) => StatefulBuilder(
+        builder: (context, setPageState) => FormPage(
           title: const Text('封禁 IP'),
-          content: DialogBody(
-            maxWidth: 420,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<String>(
-                  initialValue: selectedJail,
-                  decoration: const InputDecoration(labelText: 'Jail'),
-                  items: [
-                    for (final item in jails)
-                      DropdownMenuItem(
-                        value: item.name,
-                        child: Text(item.name),
-                      ),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) {
-                      setDialogState(() => selectedJail = value);
-                    }
-                  },
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: ipController,
-                  decoration: const InputDecoration(
-                    labelText: 'IP 地址',
-                    hintText: '203.0.113.10 或 2001:db8::1',
-                  ),
-                ),
-              ],
-            ),
-          ),
+          maxWidth: 420,
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -298,17 +268,43 @@ class _SoftwarePageState extends State<SoftwarePage>
               child: const Text('封禁'),
             ),
           ],
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<String>(
+                initialValue: selectedJail,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Jail'),
+                items: [
+                  for (final item in jails)
+                    DropdownMenuItem(value: item.name, child: Text(item.name)),
+                ],
+                onChanged: (value) {
+                  if (value != null) {
+                    setPageState(() => selectedJail = value);
+                  }
+                },
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                onChanged: (value) => ip = value,
+                decoration: const InputDecoration(
+                  labelText: 'IP 地址',
+                  hintText: '203.0.113.10 或 2001:db8::1',
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
 
-    if (submitted == true) {
+    if (submitted == true && mounted) {
       await _runFail2ban('/api/v1/fail2ban/ban', {
         'jail': selectedJail,
-        'ip': ipController.text.trim(),
+        'ip': ip.trim(),
       });
     }
-    ipController.dispose();
   }
 
   Future<void> _unban(Fail2banJail jail, String ip) async {

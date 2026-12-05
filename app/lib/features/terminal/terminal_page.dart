@@ -11,6 +11,7 @@ import '../../core/client_settings.dart';
 import '../../core/platform_support.dart';
 import '../../core/session.dart';
 import '../../core/terminal_settings.dart';
+import '../../ui/form_page.dart';
 import '../../ui/layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
@@ -301,103 +302,100 @@ class _TerminalPageState extends State<TerminalPage> {
   }
 
   Future<void> _openStyleSettings() async {
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (dialogContext, setDialogState) {
+    await pushFormPage<void>(
+      context,
+      (pageContext) => StatefulBuilder(
+        builder: (pageContext, setPageState) {
           final current = _settings;
           void update(TerminalSettings next) {
-            setDialogState(() {});
+            setPageState(() {});
             unawaited(_applySettings(next));
           }
 
-          return AlertDialog(
+          return FormPage(
             title: const Text('终端外观'),
-            content: DialogBody(
-              maxWidth: 520,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '仅保存在本机客户端，不影响受控端。',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: hampanelMuted,
-                      height: 1.5,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  _styleSlider(
-                    label: '字号',
-                    value: current.fontSize,
-                    min: TerminalSettings.minFontSize,
-                    max: TerminalSettings.maxFontSize,
-                    divisions:
-                        (TerminalSettings.maxFontSize -
-                                TerminalSettings.minFontSize)
-                            .round(),
-                    format: (value) => value.round().toString(),
-                    onChanged: (value) => update(
-                      current.copyWith(fontSize: value.roundToDouble()),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  _styleSlider(
-                    label: '行高',
-                    value: current.lineHeight,
-                    min: TerminalSettings.minLineHeight,
-                    max: TerminalSettings.maxLineHeight,
-                    divisions: 12,
-                    format: (value) => value.toStringAsFixed(1),
-                    onChanged: (value) => update(
-                      current.copyWith(
-                        lineHeight: (value * 10).roundToDouble() / 10,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  DropdownButtonFormField<String>(
-                    initialValue: current.cursor,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: '光标'),
-                    items: const [
-                      DropdownMenuItem(value: 'block', child: Text('方块')),
-                      DropdownMenuItem(value: 'underline', child: Text('下划线')),
-                      DropdownMenuItem(value: 'bar', child: Text('竖线')),
-                    ],
-                    onChanged: (value) {
-                      if (value == null) return;
-                      update(current.copyWith(cursor: value));
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    initialValue: current.theme,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: '配色'),
-                    items: const [
-                      DropdownMenuItem(value: 'follow', child: Text('跟随面板')),
-                      DropdownMenuItem(value: 'classic', child: Text('经典终端')),
-                      DropdownMenuItem(value: 'black', child: Text('纯黑高对比')),
-                    ],
-                    onChanged: (value) {
-                      if (value != null) update(current.copyWith(theme: value));
-                    },
-                  ),
-                ],
-              ),
-            ),
+            maxWidth: 520,
             actions: [
               TextButton(
                 onPressed: () => update(const TerminalSettings()),
                 child: const Text('恢复默认'),
               ),
               FilledButton(
-                onPressed: () => Navigator.pop(dialogContext),
+                onPressed: () => Navigator.pop(pageContext),
                 child: const Text('完成'),
               ),
             ],
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '仅保存在本机客户端，不影响受控端。',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: hampanelMuted,
+                    height: 1.5,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                _styleSlider(
+                  label: '字号',
+                  value: current.fontSize,
+                  min: TerminalSettings.minFontSize,
+                  max: TerminalSettings.maxFontSize,
+                  divisions:
+                      (TerminalSettings.maxFontSize -
+                              TerminalSettings.minFontSize)
+                          .round(),
+                  format: (value) => value.round().toString(),
+                  onChanged: (value) =>
+                      update(current.copyWith(fontSize: value.roundToDouble())),
+                ),
+                const SizedBox(height: 8),
+                _styleSlider(
+                  label: '行高',
+                  value: current.lineHeight,
+                  min: TerminalSettings.minLineHeight,
+                  max: TerminalSettings.maxLineHeight,
+                  divisions: 12,
+                  format: (value) => value.toStringAsFixed(1),
+                  onChanged: (value) => update(
+                    current.copyWith(
+                      lineHeight: (value * 10).roundToDouble() / 10,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                DropdownButtonFormField<String>(
+                  initialValue: current.cursor,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: '光标'),
+                  items: const [
+                    DropdownMenuItem(value: 'block', child: Text('方块')),
+                    DropdownMenuItem(value: 'underline', child: Text('下划线')),
+                    DropdownMenuItem(value: 'bar', child: Text('竖线')),
+                  ],
+                  onChanged: (value) {
+                    if (value == null) return;
+                    update(current.copyWith(cursor: value));
+                  },
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: current.theme,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: '配色'),
+                  items: const [
+                    DropdownMenuItem(value: 'follow', child: Text('跟随面板')),
+                    DropdownMenuItem(value: 'classic', child: Text('经典终端')),
+                    DropdownMenuItem(value: 'black', child: Text('纯黑高对比')),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) update(current.copyWith(theme: value));
+                  },
+                ),
+              ],
+            ),
           );
         },
       ),
@@ -721,7 +719,10 @@ class _TerminalPageState extends State<TerminalPage> {
           padding: const EdgeInsets.symmetric(horizontal: 4),
           minimumSize: const Size(0, 34),
           visualDensity: VisualDensity.compact,
-          textStyle: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+          textStyle: const TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
     );

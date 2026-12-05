@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api_client.dart';
 import '../../core/models/docker.dart';
 import '../../core/session.dart';
+import '../../ui/form_page.dart';
 import '../../ui/layout.dart';
 import '../../ui/remote_picker.dart';
 import '../../ui/theme.dart';
@@ -77,17 +78,17 @@ class _ImagesSectionState extends State<ImagesSection> {
   Future<void> _runJob(String jobId, String title) async {
     if (!mounted) return;
     await showDockerJob(context, _api, jobId, title: title);
-    await _load();
+    if (mounted) await _load();
   }
 
   Future<void> _pull() async {
-    final reference = await textInputDialog(
+    final reference = await textInputPage(
       context,
       title: '拉取镜像',
       label: '镜像引用',
       initial: 'nginx:alpine',
     );
-    if (reference == null || reference.trim().isEmpty) return;
+    if (!mounted || reference == null || reference.trim().isEmpty) return;
     await _pullReference(reference.trim());
   }
 
@@ -137,9 +138,9 @@ class _ImagesSectionState extends State<ImagesSection> {
   }
 
   Future<void> _tag(DockerImage image) async {
-    final request = await showDialog<({String source, String target})>(
-      context: context,
-      builder: (_) => _ImageTagDialog(image: image),
+    final request = await pushFormPage<({String source, String target})>(
+      context,
+      (_) => _ImageTagPage(image: image),
     );
     if (request == null || !mounted) return;
     try {
@@ -147,7 +148,7 @@ class _ImagesSectionState extends State<ImagesSection> {
         'source': request.source,
         'target': request.target,
       });
-      await _load();
+      if (mounted) await _load();
     } catch (error) {
       _toast(describeError(error));
     }
@@ -230,11 +231,12 @@ class _ImagesSectionState extends State<ImagesSection> {
   }
 
   Future<void> _build() async {
-    final request = await showDialog<_BuildRequest>(
-      context: context,
-      builder: (context) => _BuildDialog(api: _api),
+    final api = _api;
+    final request = await pushFormPage<_BuildRequest>(
+      context,
+      (_) => _BuildPage(api: api),
     );
-    if (request == null) return;
+    if (request == null || !mounted) return;
     try {
       if (request.type == 'upload') {
         final file = File(request.localPath);
@@ -243,7 +245,7 @@ class _ImagesSectionState extends State<ImagesSection> {
           return;
         }
         final name = _buildName(request.tag);
-        final json = await _api.uploadBytes(
+        final json = await api.uploadBytes(
           '/api/v1/docker/images/build/upload',
           {
             'tag': request.tag,
@@ -273,7 +275,7 @@ class _ImagesSectionState extends State<ImagesSection> {
               'context_path': request.contextPath,
               'dockerfile': request.dockerfile,
             };
-      final json = await _api.postJson(path, body);
+      final json = await api.postJson(path, body);
       final map = json as Map<String, dynamic>? ?? const {};
       final jobId = map['job_id'] as String?;
       if (jobId != null) await _runJob(jobId, '构建 ${request.tag}');
@@ -494,16 +496,16 @@ class _ImagesSectionState extends State<ImagesSection> {
   }
 }
 
-class _ImageTagDialog extends StatefulWidget {
-  const _ImageTagDialog({required this.image});
+class _ImageTagPage extends StatefulWidget {
+  const _ImageTagPage({required this.image});
 
   final DockerImage image;
 
   @override
-  State<_ImageTagDialog> createState() => _ImageTagDialogState();
+  State<_ImageTagPage> createState() => _ImageTagPageState();
 }
 
-class _ImageTagDialogState extends State<_ImageTagDialog> {
+class _ImageTagPageState extends State<_ImageTagPage> {
   final _form = GlobalKey<FormState>();
   late final _source = TextEditingController(text: widget.image.reference);
   late final _target = TextEditingController(text: widget.image.tagTarget);
@@ -517,35 +519,9 @@ class _ImageTagDialogState extends State<_ImageTagDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    return FormPage(
       title: const Text('镜像标签'),
-      content: Form(
-        key: _form,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextFormField(
-              controller: _source,
-              decoration: const InputDecoration(labelText: '源引用'),
-              validator: (value) => isDockerImageReference(value ?? '')
-                  ? null
-                  : '请输入有效的源引用',
-            ),
-            TextFormField(
-              controller: _target,
-              decoration: const InputDecoration(labelText: '新引用'),
-              validator: (value) {
-                final target = value!.trim();
-                if (!isDockerImageReference(target) ||
-                    target.contains('@')) {
-                  return '请输入镜像名称或名称:标签';
-                }
-                return null;
-              },
-            ),
-          ],
-        ),
-      ),
+      maxWidth: 520,
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
@@ -554,14 +530,38 @@ class _ImageTagDialogState extends State<_ImageTagDialog> {
         FilledButton(
           onPressed: () {
             if (!_form.currentState!.validate()) return;
-            Navigator.of(context).pop((
-              source: _source.text.trim(),
-              target: _target.text.trim(),
-            ));
+            Navigator.of(
+              context,
+            ).pop((source: _source.text.trim(), target: _target.text.trim()));
           },
           child: const Text('确定'),
         ),
       ],
+      child: Form(
+        key: _form,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextFormField(
+              controller: _source,
+              decoration: const InputDecoration(labelText: '源引用'),
+              validator: (value) =>
+                  isDockerImageReference(value ?? '') ? null : '请输入有效的源引用',
+            ),
+            TextFormField(
+              controller: _target,
+              decoration: const InputDecoration(labelText: '新引用'),
+              validator: (value) {
+                final target = value!.trim();
+                if (!isDockerImageReference(target) || target.contains('@')) {
+                  return '请输入镜像名称或名称:标签';
+                }
+                return null;
+              },
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -903,16 +903,16 @@ class _BuildRequest {
   final String localPath;
 }
 
-class _BuildDialog extends StatefulWidget {
-  const _BuildDialog({required this.api});
+class _BuildPage extends StatefulWidget {
+  const _BuildPage({required this.api});
 
   final ApiClient api;
 
   @override
-  State<_BuildDialog> createState() => _BuildDialogState();
+  State<_BuildPage> createState() => _BuildPageState();
 }
 
-class _BuildDialogState extends State<_BuildDialog> {
+class _BuildPageState extends State<_BuildPage> {
   final _tag = TextEditingController();
   final _url = TextEditingController();
   final _gitRef = TextEditingController();
@@ -920,6 +920,11 @@ class _BuildDialogState extends State<_BuildDialog> {
   final _context = TextEditingController();
   final _dockerfile = TextEditingController();
   final _local = TextEditingController();
+  static const _sources = [
+    ('git', 'Git'),
+    ('path', '服务器目录'),
+    ('upload', '上传 tar'),
+  ];
   String _type = 'git';
 
   @override
@@ -936,82 +941,9 @@ class _BuildDialogState extends State<_BuildDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    return FormPage(
       title: const Text('构建镜像'),
-      content: DialogBody(
-        maxWidth: 640,
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SegmentedButton<String>(
-                segments: const [
-                  ButtonSegment(value: 'git', label: Text('Git')),
-                  ButtonSegment(value: 'path', label: Text('服务器目录')),
-                  ButtonSegment(value: 'upload', label: Text('上传 tar')),
-                ],
-                selected: {_type},
-                onSelectionChanged: (value) =>
-                    setState(() => _type = value.first),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _tag,
-                decoration: const InputDecoration(
-                  labelText: '镜像标签',
-                  hintText: 'hampanel/app:latest',
-                ),
-              ),
-              const SizedBox(height: 10),
-              if (_type == 'git') ...[
-                TextField(
-                  controller: _url,
-                  decoration: const InputDecoration(
-                    labelText: 'Git 仓库 URL',
-                    hintText: 'https://github.com/user/repo.git',
-                  ),
-                ),
-                const SizedBox(height: 10),
-                FormRow(
-                  children: [
-                    TextField(
-                      controller: _gitRef,
-                      decoration: const InputDecoration(
-                        labelText: '分支 / 标签（可选）',
-                      ),
-                    ),
-                    TextField(
-                      controller: _subdir,
-                      decoration: const InputDecoration(labelText: '子目录（可选）'),
-                    ),
-                  ],
-                ),
-              ] else if (_type == 'path') ...[
-                RemotePathField(
-                  api: widget.api,
-                  controller: _context,
-                  label: '服务器上的构建上下文目录',
-                  hintText: '/srv/app',
-                ),
-              ] else ...[
-                RemotePathField(
-                  source: LocalDirectorySource(),
-                  controller: _local,
-                  label: '本机 tar 上下文路径',
-                  allowFiles: true,
-                ),
-              ],
-              const SizedBox(height: 10),
-              TextField(
-                controller: _dockerfile,
-                decoration: const InputDecoration(
-                  labelText: 'Dockerfile（可选，默认 Dockerfile）',
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+      maxWidth: 680,
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
@@ -1043,6 +975,86 @@ class _BuildDialogState extends State<_BuildDialog> {
           child: const Text('开始构建'),
         ),
       ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (MediaQuery.sizeOf(context).width < 420)
+            DropdownButtonFormField<String>(
+              initialValue: _type,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: '构建来源'),
+              items: [
+                for (final (value, label) in _sources)
+                  DropdownMenuItem(value: value, child: Text(label)),
+              ],
+              onChanged: (value) {
+                if (value != null) setState(() => _type = value);
+              },
+            )
+          else
+            SegmentedButton<String>(
+              segments: [
+                for (final (value, label) in _sources)
+                  ButtonSegment(value: value, label: Text(label)),
+              ],
+              selected: {_type},
+              onSelectionChanged: (value) =>
+                  setState(() => _type = value.first),
+            ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _tag,
+            decoration: const InputDecoration(
+              labelText: '镜像标签',
+              hintText: 'hampanel/app:latest',
+            ),
+          ),
+          const SizedBox(height: 10),
+          if (_type == 'git') ...[
+            TextField(
+              controller: _url,
+              decoration: const InputDecoration(
+                labelText: 'Git 仓库 URL',
+                hintText: 'https://github.com/user/repo.git',
+              ),
+            ),
+            const SizedBox(height: 10),
+            FormRow(
+              children: [
+                TextField(
+                  controller: _gitRef,
+                  decoration: const InputDecoration(labelText: '分支 / 标签（可选）'),
+                ),
+                TextField(
+                  controller: _subdir,
+                  decoration: const InputDecoration(labelText: '子目录（可选）'),
+                ),
+              ],
+            ),
+          ] else if (_type == 'path') ...[
+            RemotePathField(
+              api: widget.api,
+              controller: _context,
+              label: '服务器上的构建上下文目录',
+              hintText: '/srv/app',
+            ),
+          ] else ...[
+            RemotePathField(
+              source: LocalDirectorySource(),
+              controller: _local,
+              label: '本机 tar 上下文路径',
+              allowFiles: true,
+            ),
+          ],
+          const SizedBox(height: 10),
+          TextField(
+            controller: _dockerfile,
+            decoration: const InputDecoration(
+              labelText: 'Dockerfile（可选，默认 Dockerfile）',
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

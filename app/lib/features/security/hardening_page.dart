@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_client.dart';
 import '../../core/session.dart';
+import '../../ui/form_page.dart';
 import '../../ui/layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
@@ -62,17 +63,12 @@ class _HardeningPageState extends State<HardeningPage> {
       if (!mounted) return;
       showAppSnackBar(
         context,
-        SnackBar(
-          content: Text(map['output'] as String? ?? '已应用'),
-        ),
+        SnackBar(content: Text(map['output'] as String? ?? '已应用')),
       );
       await _load();
     } catch (error) {
       if (!mounted) return;
-      showAppSnackBar(
-        context,
-        SnackBar(content: Text(describeError(error))),
-      );
+      showAppSnackBar(context, SnackBar(content: Text(describeError(error))));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -98,12 +94,22 @@ class _HardeningPageState extends State<HardeningPage> {
   }
 
   Future<void> _setUmask(String current) async {
-    final controller = TextEditingController(text: current.isEmpty ? '027' : current);
-    final value = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
+    var input = current.isEmpty ? '027' : current;
+    final value = await pushFormPage<String>(
+      context,
+      (context) => FormPage(
         title: const Text('设置默认 umask'),
-        content: Column(
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(input.trim()),
+            child: const Text('保存'),
+          ),
+        ],
+        child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -117,37 +123,37 @@ class _HardeningPageState extends State<HardeningPage> {
               ),
             ),
             const SizedBox(height: 12),
-            TextField(
-              controller: controller,
+            TextFormField(
+              initialValue: input,
+              onChanged: (value) => input = value,
               decoration: const InputDecoration(labelText: 'umask（八进制）'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(controller.text.trim()),
-            child: const Text('保存'),
-          ),
-        ],
       ),
     );
-    controller.dispose();
     if (value == null || !mounted) return;
     await _post('/api/v1/security/hardening/umask', {'umask': value});
   }
 
   Future<void> _restrictTool(String tool, bool enabled) async {
-    final controller = TextEditingController(text: 'root');
+    var input = 'root';
     final text = enabled
-        ? await showDialog<String>(
-            context: context,
-            builder: (context) => AlertDialog(
+        ? await pushFormPage<String>(
+            context,
+            (context) => FormPage(
               title: Text('限制 $tool 可用用户'),
-              content: Column(
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('取消'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.of(context).pop(input.trim()),
+                  child: const Text('应用'),
+                ),
+              ],
+              child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -161,29 +167,16 @@ class _HardeningPageState extends State<HardeningPage> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  TextField(
-                    controller: controller,
-                    decoration: const InputDecoration(
-                      labelText: '用户名（逗号分隔）',
-                    ),
+                  TextFormField(
+                    initialValue: input,
+                    onChanged: (value) => input = value,
+                    decoration: const InputDecoration(labelText: '用户名（逗号分隔）'),
                   ),
                 ],
               ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('取消'),
-                ),
-                FilledButton(
-                  onPressed: () =>
-                      Navigator.of(context).pop(controller.text.trim()),
-                  child: const Text('应用'),
-                ),
-              ],
             ),
           )
         : '';
-    controller.dispose();
     if (text == null || !mounted) return;
     final users = text
         .split(',')
@@ -273,7 +266,10 @@ class _HardeningPageState extends State<HardeningPage> {
                                   for (final entry in dangling)
                                     entry['path'] as String,
                                 ]),
-                          icon: const Icon(Icons.delete_sweep_outlined, size: 16),
+                          icon: const Icon(
+                            Icons.delete_sweep_outlined,
+                            size: 16,
+                          ),
                           label: Text('删除全部 ${dangling.length} 个空链接'),
                         ),
                       ],
@@ -294,7 +290,9 @@ class _HardeningPageState extends State<HardeningPage> {
                     children: [
                       _row(
                         '开启会话应用',
-                        umask['pam_umask'] == true ? 'pam_umask 可用' : 'pam_umask 缺失',
+                        umask['pam_umask'] == true
+                            ? 'pam_umask 可用'
+                            : 'pam_umask 缺失',
                       ),
                       _row(
                         'login.defs UMASK',
@@ -320,8 +318,14 @@ class _HardeningPageState extends State<HardeningPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _row('cron.allow', cron['cron_allow'] == true ? '存在' : '不存在'),
-                      _row('cron.deny', cron['cron_deny'] == true ? '存在' : '不存在'),
+                      _row(
+                        'cron.allow',
+                        cron['cron_allow'] == true ? '存在' : '不存在',
+                      ),
+                      _row(
+                        'cron.deny',
+                        cron['cron_deny'] == true ? '存在' : '不存在',
+                      ),
                       _row('at.allow', cron['at_allow'] == true ? '存在' : '不存在'),
                       _row('at.deny', cron['at_deny'] == true ? '存在' : '不存在'),
                       const SizedBox(height: 8),
@@ -330,12 +334,15 @@ class _HardeningPageState extends State<HardeningPage> {
                         runSpacing: 8,
                         children: [
                           OutlinedButton(
-                            onPressed:
-                                _busy ? null : () => _restrictTool('cron', true),
+                            onPressed: _busy
+                                ? null
+                                : () => _restrictTool('cron', true),
                             child: const Text('限制 cron'),
                           ),
                           OutlinedButton(
-                            onPressed: _busy ? null : () => _restrictTool('at', true),
+                            onPressed: _busy
+                                ? null
+                                : () => _restrictTool('at', true),
                             child: const Text('限制 at'),
                           ),
                           TextButton(
@@ -343,7 +350,11 @@ class _HardeningPageState extends State<HardeningPage> {
                                 ? null
                                 : () => _post(
                                     '/api/v1/security/hardening/scheduler',
-                                    {'tool': 'cron', 'users': [], 'enabled': false},
+                                    {
+                                      'tool': 'cron',
+                                      'users': [],
+                                      'enabled': false,
+                                    },
                                   ),
                             child: const Text('移除 cron 限制'),
                           ),
@@ -465,24 +476,20 @@ class _HardeningPageState extends State<HardeningPage> {
                         ),
                       const SizedBox(height: 8),
                       FilledButton.icon(
-                        onPressed:
-                            _busy || status['sysctl_available'] != true
+                        onPressed: _busy || status['sysctl_available'] != true
                             ? null
-                            : () => _post(
-                                '/api/v1/security/hardening/kernel',
-                                {
-                                  // Forwarding is excluded on purpose: turning it
-                                  // off breaks container and router hosts.
-                                  'params': [
-                                    for (final item in kernel)
-                                      if (item['needs_review'] != true)
-                                        {
-                                          'key': item['key'],
-                                          'value': item['recommended'],
-                                        },
-                                  ],
-                                },
-                              ),
+                            : () => _post('/api/v1/security/hardening/kernel', {
+                                // Forwarding is excluded on purpose: turning it
+                                // off breaks container and router hosts.
+                                'params': [
+                                  for (final item in kernel)
+                                    if (item['needs_review'] != true)
+                                      {
+                                        'key': item['key'],
+                                        'value': item['recommended'],
+                                      },
+                                ],
+                              }),
                         icon: const Icon(Icons.security_outlined, size: 16),
                         label: const Text('应用全部建议值'),
                       ),
@@ -506,9 +513,7 @@ class _HardeningPageState extends State<HardeningPage> {
               style: TextStyle(fontSize: 12, color: hampanelMuted),
             ),
           ),
-          Expanded(
-            child: Text(value, style: const TextStyle(fontSize: 12)),
-          ),
+          Expanded(child: Text(value, style: const TextStyle(fontSize: 12))),
         ],
       ),
     );

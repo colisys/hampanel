@@ -707,11 +707,7 @@ class RemotePathField extends StatelessWidget {
   }
 }
 
-/// Single-line dialog for a path, with a browse button walking [source].
-///
-/// The plain [textInputDialog] forces the operator to remember a path by heart;
-/// this is the same dialog with the picker attached. Any tree works, so it
-/// serves the local disk as well as the remote host.
+/// Opens a path chooser for flows that select an existing file or directory.
 Future<String?> pathInputDialog(
   BuildContext context, {
   required String title,

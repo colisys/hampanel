@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../ui/form_page.dart';
+
 import '../../core/api_client.dart';
 import '../../core/native_files.dart';
 import '../../core/session.dart';
@@ -197,7 +199,7 @@ class _DatabasesPageState extends State<DatabasesPage> {
     } else {
       // The destination is on the client machine, and it is a path like any
       // other, so it is browsed rather than typed.
-      final target = await pathInputDialog(
+      final target = await pathInputPage(
         context,
         title: '下载备份 $name',
         label: '保存到本机路径',

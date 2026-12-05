@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_client.dart';
+import '../../ui/form_page.dart';
 import '../../ui/remote_picker.dart';
 import '../../core/models/docker.dart';
 import '../../ui/theme.dart';
@@ -82,7 +83,7 @@ class _JobDialogState extends State<_JobDialog> {
         Platform.environment['HOME'] ??
         Platform.environment['USERPROFILE'] ??
         '';
-    final target = await pathInputDialog(
+    final target = await pathInputPage(
       context,
       title: '保存产物',
       label: '本机路径',
@@ -90,7 +91,7 @@ class _JobDialogState extends State<_JobDialog> {
       allowFiles: true,
       initial: home.isEmpty ? 'export.tar' : '$home/Downloads/export.tar',
     );
-    if (target == null || target.trim().isEmpty) return;
+    if (!mounted || target == null || target.trim().isEmpty) return;
     try {
       final bytes = await widget.api.downloadToBytes(
         '/api/v1/docker/jobs/${widget.jobId}/download',
@@ -183,7 +184,9 @@ class _JobDialogState extends State<_JobDialog> {
         ),
       ),
       actions: [
-        if (job != null && job.resultPath.isNotEmpty && job.status == 'succeeded')
+        if (job != null &&
+            job.resultPath.isNotEmpty &&
+            job.status == 'succeeded')
           TextButton(onPressed: () => _download(), child: const Text('下载产物')),
         TextButton(
           onPressed: () => Navigator.pop(context),

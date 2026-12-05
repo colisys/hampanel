@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api_client.dart';
 import '../../core/models/docker.dart';
 import '../../core/session.dart';
+import '../../ui/form_page.dart';
 import '../../ui/theme.dart';
 import '../../ui/layout.dart';
 import '../../ui/widgets.dart';
@@ -62,12 +63,13 @@ class _RegistriesSectionState extends State<RegistriesSection> {
   }
 
   Future<void> _edit([DockerRegistry? registry]) async {
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (context) =>
-          _RegistryDialog(api: _api, registry: registry, engine: widget.engine),
+    final api = _api;
+    final engine = widget.engine;
+    final saved = await pushFormPage<bool>(
+      context,
+      (_) => _RegistryPage(api: api, registry: registry, engine: engine),
     );
-    if (saved == true) {
+    if (mounted && saved == true) {
       _toast(registry == null ? '镜像源已添加' : '镜像源已更新');
       await _load();
     }
@@ -252,18 +254,18 @@ class _RegistriesSectionState extends State<RegistriesSection> {
   }
 }
 
-class _RegistryDialog extends StatefulWidget {
-  const _RegistryDialog({required this.api, this.registry, this.engine});
+class _RegistryPage extends StatefulWidget {
+  const _RegistryPage({required this.api, this.registry, this.engine});
 
   final ApiClient api;
   final DockerRegistry? registry;
   final String? engine;
 
   @override
-  State<_RegistryDialog> createState() => _RegistryDialogState();
+  State<_RegistryPage> createState() => _RegistryPageState();
 }
 
-class _RegistryDialogState extends State<_RegistryDialog> {
+class _RegistryPageState extends State<_RegistryPage> {
   late final TextEditingController _name;
   late final TextEditingController _host;
   late final TextEditingController _username;
@@ -300,6 +302,7 @@ class _RegistryDialogState extends State<_RegistryDialog> {
   }
 
   Future<void> _save() async {
+    if (_saving) return;
     if (_name.text.trim().isEmpty || _host.text.trim().isEmpty) {
       setState(() => _error = '名称和地址不能为空');
       return;
@@ -338,81 +341,10 @@ class _RegistryDialogState extends State<_RegistryDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    return FormPage(
       title: Text(_editing ? '编辑镜像源' : '添加镜像源'),
-      content: DialogBody(
-        maxWidth: 520,
-        child: SingleChildScrollView(
-          child: Column(
-            children: [
-              FormRow(
-                children: [
-                  DropdownButtonFormField<String>(
-                    initialValue: _engine,
-                    decoration: const InputDecoration(labelText: '引擎'),
-                    items: const [
-                      DropdownMenuItem(value: 'docker', child: Text('Docker')),
-                      DropdownMenuItem(value: 'podman', child: Text('Podman')),
-                      DropdownMenuItem(
-                        value: 'both',
-                        child: Text('Docker + Podman'),
-                      ),
-                    ],
-                    onChanged: (value) =>
-                        setState(() => _engine = value ?? 'docker'),
-                  ),
-                  DropdownButtonFormField<String>(
-                    initialValue: _protocol,
-                    decoration: const InputDecoration(labelText: '协议'),
-                    items: const [
-                      DropdownMenuItem(value: 'https', child: Text('https')),
-                      DropdownMenuItem(value: 'http', child: Text('http')),
-                    ],
-                    onChanged: (value) =>
-                        setState(() => _protocol = value ?? 'https'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _name,
-                decoration: const InputDecoration(
-                  labelText: '名称',
-                  hintText: '公司私有仓库',
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _host,
-                decoration: const InputDecoration(
-                  labelText: '主机 / 地址',
-                  hintText: 'registry.example.com',
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _username,
-                decoration: const InputDecoration(labelText: '用户名'),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _secret,
-                obscureText: true,
-                decoration: InputDecoration(
-                  labelText: _editing ? '密码（留空保持不变）' : '密码',
-                ),
-              ),
-              if (_error != null) ...[
-                const SizedBox(height: 10),
-                Text(
-                  _error!,
-                  style: TextStyle(fontSize: 12, color: hampanelDanger),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
+      maxWidth: 640,
+      busy: _saving,
       actions: [
         TextButton(
           onPressed: _saving ? null : () => Navigator.pop(context),
@@ -423,6 +355,74 @@ class _RegistryDialogState extends State<_RegistryDialog> {
           child: Text(_saving ? '保存中…' : '保存'),
         ),
       ],
+      child: Column(
+        children: [
+          FormRow(
+            children: [
+              DropdownButtonFormField<String>(
+                initialValue: _engine,
+                decoration: const InputDecoration(labelText: '引擎'),
+                items: const [
+                  DropdownMenuItem(value: 'docker', child: Text('Docker')),
+                  DropdownMenuItem(value: 'podman', child: Text('Podman')),
+                  DropdownMenuItem(
+                    value: 'both',
+                    child: Text('Docker + Podman'),
+                  ),
+                ],
+                onChanged: (value) =>
+                    setState(() => _engine = value ?? 'docker'),
+              ),
+              DropdownButtonFormField<String>(
+                initialValue: _protocol,
+                decoration: const InputDecoration(labelText: '协议'),
+                items: const [
+                  DropdownMenuItem(value: 'https', child: Text('https')),
+                  DropdownMenuItem(value: 'http', child: Text('http')),
+                ],
+                onChanged: (value) =>
+                    setState(() => _protocol = value ?? 'https'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _name,
+            decoration: const InputDecoration(
+              labelText: '名称',
+              hintText: '公司私有仓库',
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _host,
+            decoration: const InputDecoration(
+              labelText: '主机 / 地址',
+              hintText: 'registry.example.com',
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _username,
+            decoration: const InputDecoration(labelText: '用户名'),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _secret,
+            obscureText: true,
+            decoration: InputDecoration(
+              labelText: _editing ? '密码（留空保持不变）' : '密码',
+            ),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              _error!,
+              style: TextStyle(fontSize: 12, color: hampanelDanger),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

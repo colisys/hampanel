@@ -8,6 +8,7 @@ import '../../ui/remote_picker.dart';
 import '../../core/models/tunnel_profile.dart';
 import '../../core/session.dart';
 import '../../core/tunnel_store.dart';
+import '../../ui/form_page.dart';
 import '../../ui/theme.dart';
 import '../../ui/layout.dart';
 import '../../ui/widgets.dart';
@@ -119,206 +120,12 @@ class _TunnelsPageState extends State<TunnelsPage> {
     final targetPortController = TextEditingController(text: '80');
     var mode = 'local';
 
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
+    final saved = await pushFormPage<bool>(
+      context,
+      (context) => StatefulBuilder(
+        builder: (context, setDialogState) => FormPage(
           title: const Text('新建端口穿透'),
-          content: DialogBody(
-            maxWidth: 640,
-            maxHeight: 560,
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _field(nameController, '名称'),
-                  const SizedBox(height: 10),
-                  DropdownButtonFormField<String>(
-                    initialValue: mode,
-                    decoration: const InputDecoration(labelText: '模式'),
-                    items: [
-                      const DropdownMenuItem(
-                        value: 'local',
-                        child: Text('-L 本地端口 → 远端目标'),
-                      ),
-                      const DropdownMenuItem(
-                        value: 'remote',
-                        child: Text('-R 远端端口 → 本地目标'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'socks',
-                        enabled: _socksSupported,
-                        child: Text(
-                          _socksSupported
-                              ? '-D 本地 SOCKS → 远端'
-                              : '-D 本地 SOCKS（需双方 Linux）',
-                        ),
-                      ),
-                      DropdownMenuItem(
-                        value: 'socat',
-                        enabled: _socatAvailable,
-                        child: Text(
-                          _socatAvailable
-                              ? 'socat 本地中继'
-                              : 'socat 中继（未安装 socat）',
-                        ),
-                      ),
-                    ],
-                    onChanged: (value) {
-                      if (value != null) setDialogState(() => mode = value);
-                    },
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    _modeHelp(mode),
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: hampanelMuted,
-                      height: 1.5,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  if (mode != 'socat') ...[
-                    Row(
-                      children: [
-                        Expanded(
-                          flex: 3,
-                          child: _field(hostController, 'SSH 主机'),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: _field(
-                            sshPortController,
-                            'SSH 端口',
-                            keyboard: TextInputType.number,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(child: _field(userController, 'SSH 用户')),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          flex: 2,
-                          child: RemotePathField(
-                            source: LocalDirectorySource(),
-                            controller: keyController,
-                            label: '私钥路径（可选）',
-                            allowFiles: true,
-                            hintText: '~/.ssh/id_ed25519',
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    _field(
-                      jumpController,
-                      '跳板机 -J（可选，单层）',
-                      hint: 'ops@bastion.example.com:2222',
-                    ),
-                    const SizedBox(height: 10),
-                  ],
-                  if (mode == 'local') ...[
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _field(
-                            localPortController,
-                            '本地监听端口',
-                            keyboard: TextInputType.number,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          flex: 2,
-                          child: _field(targetHostController, '远端目标主机'),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: _field(
-                            targetPortController,
-                            '目标端口',
-                            keyboard: TextInputType.number,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ] else if (mode == 'remote') ...[
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _field(
-                            remotePortController,
-                            '远端监听端口',
-                            keyboard: TextInputType.number,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          flex: 2,
-                          child: _field(targetHostController, '本地目标主机'),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: _field(
-                            targetPortController,
-                            '目标端口',
-                            keyboard: TextInputType.number,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ] else if (mode == 'socks') ...[
-                    SizedBox(
-                      width: 220,
-                      child: _field(
-                        localPortController,
-                        '本地 SOCKS 端口',
-                        keyboard: TextInputType.number,
-                      ),
-                    ),
-                  ] else ...[
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _field(
-                            localPortController,
-                            '本地监听端口',
-                            keyboard: TextInputType.number,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          flex: 2,
-                          child: _field(targetHostController, '目标主机'),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: _field(
-                            targetPortController,
-                            '目标端口',
-                            keyboard: TextInputType.number,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                  const SizedBox(height: 10),
-                  Text(
-                    '所有监听默认只绑定 127.0.0.1；SSH 使用 BatchMode、仅支持密钥/agent，'
-                    '不支持密码。-R 的远端端口也绑定在远端回环地址。',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: hampanelMuted,
-                      height: 1.5,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+          maxWidth: 640,
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -329,11 +136,167 @@ class _TunnelsPageState extends State<TunnelsPage> {
               child: const Text('保存'),
             ),
           ],
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _field(nameController, '名称'),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                initialValue: mode,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: '模式'),
+                items: [
+                  const DropdownMenuItem(
+                    value: 'local',
+                    child: Text('-L 本地端口 → 远端目标'),
+                  ),
+                  const DropdownMenuItem(
+                    value: 'remote',
+                    child: Text('-R 远端端口 → 本地目标'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'socks',
+                    enabled: _socksSupported,
+                    child: Text(
+                      _socksSupported
+                          ? '-D 本地 SOCKS → 远端'
+                          : '-D 本地 SOCKS（需双方 Linux）',
+                    ),
+                  ),
+                  DropdownMenuItem(
+                    value: 'socat',
+                    enabled: _socatAvailable,
+                    child: Text(
+                      _socatAvailable ? 'socat 本地中继' : 'socat 中继（未安装 socat）',
+                    ),
+                  ),
+                ],
+                onChanged: (value) {
+                  if (value != null) setDialogState(() => mode = value);
+                },
+              ),
+              const SizedBox(height: 8),
+              Text(
+                _modeHelp(mode),
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: hampanelMuted,
+                  height: 1.5,
+                ),
+              ),
+              const SizedBox(height: 12),
+              if (mode != 'socat') ...[
+                FormRow(
+                  flex: const [3, 1],
+                  children: [
+                    _field(hostController, 'SSH 主机'),
+                    _field(
+                      sshPortController,
+                      'SSH 端口',
+                      keyboard: TextInputType.number,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                FormRow(
+                  flex: const [1, 2],
+                  children: [
+                    _field(userController, 'SSH 用户'),
+                    RemotePathField(
+                      source: LocalDirectorySource(),
+                      controller: keyController,
+                      label: '私钥路径（可选）',
+                      allowFiles: true,
+                      hintText: '~/.ssh/id_ed25519',
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                _field(
+                  jumpController,
+                  '跳板机 -J（可选，单层）',
+                  hint: 'ops@bastion.example.com:2222',
+                ),
+                const SizedBox(height: 10),
+              ],
+              if (mode == 'local') ...[
+                FormRow(
+                  flex: const [1, 2, 1],
+                  children: [
+                    _field(
+                      localPortController,
+                      '本地监听端口',
+                      keyboard: TextInputType.number,
+                    ),
+                    _field(targetHostController, '远端目标主机'),
+                    _field(
+                      targetPortController,
+                      '目标端口',
+                      keyboard: TextInputType.number,
+                    ),
+                  ],
+                ),
+              ] else if (mode == 'remote') ...[
+                FormRow(
+                  flex: const [1, 2, 1],
+                  children: [
+                    _field(
+                      remotePortController,
+                      '远端监听端口',
+                      keyboard: TextInputType.number,
+                    ),
+                    _field(targetHostController, '本地目标主机'),
+                    _field(
+                      targetPortController,
+                      '目标端口',
+                      keyboard: TextInputType.number,
+                    ),
+                  ],
+                ),
+              ] else if (mode == 'socks') ...[
+                SizedBox(
+                  width: 220,
+                  child: _field(
+                    localPortController,
+                    '本地 SOCKS 端口',
+                    keyboard: TextInputType.number,
+                  ),
+                ),
+              ] else ...[
+                FormRow(
+                  flex: const [1, 2, 1],
+                  children: [
+                    _field(
+                      localPortController,
+                      '本地监听端口',
+                      keyboard: TextInputType.number,
+                    ),
+                    _field(targetHostController, '目标主机'),
+                    _field(
+                      targetPortController,
+                      '目标端口',
+                      keyboard: TextInputType.number,
+                    ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 10),
+              Text(
+                '所有监听默认只绑定 127.0.0.1；SSH 使用 BatchMode、仅支持密钥/agent，'
+                '不支持密码。-R 的远端端口也绑定在远端回环地址。',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: hampanelMuted,
+                  height: 1.5,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
 
-    if (saved == true) {
+    if (saved == true && mounted) {
       final profile = TunnelProfile(
         id: TunnelStore.newId(),
         name: nameController.text.trim(),

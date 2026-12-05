@@ -9,6 +9,7 @@ import '../../core/ai_conversations.dart';
 import '../../core/api_client.dart';
 import '../../core/keychain.dart';
 import '../../core/session.dart';
+import '../../ui/form_page.dart';
 import '../../ui/markdown.dart';
 import '../../ui/theme.dart';
 import '../../ui/layout.dart';
@@ -134,93 +135,17 @@ class _AiPageState extends State<AiPage> {
 
   Future<void> _openConfig() async {
     final config = _config ?? AiConfig.defaults();
-    final baseController = TextEditingController(text: config.baseUrl);
-    final modelController = TextEditingController(text: config.model);
-    final keyController = TextEditingController();
+    var baseUrl = config.baseUrl;
+    var model = config.model;
+    var key = '';
     var protocol = config.protocol;
 
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          scrollable: true,
-          insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+    final saved = await pushFormPage<bool>(
+      context,
+      (context) => StatefulBuilder(
+        builder: (context, setPageState) => FormPage(
           title: const Text('AI 配置'),
-          content: DialogBody(
-            maxWidth: 560,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '配置保存在管理端；API 密钥只写入操作系统钥匙串，不写入配置文件。',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: hampanelMuted,
-                    height: 1.5,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                DropdownButtonFormField<String>(
-                  initialValue: protocol,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: '协议'),
-                  items: const [
-                    DropdownMenuItem(
-                      value: 'chat_completions',
-                      child: Text(
-                        'Chat Completions',
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    DropdownMenuItem(
-                      value: 'responses',
-                      child: Text('Responses', overflow: TextOverflow.ellipsis),
-                    ),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) setDialogState(() => protocol = value);
-                  },
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: baseController,
-                  decoration: const InputDecoration(
-                    labelText: 'Base URL',
-                    hintText: 'https://api.openai.com/v1',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: modelController,
-                  decoration: const InputDecoration(labelText: '模型'),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: keyController,
-                  obscureText: true,
-                  decoration: InputDecoration(
-                    labelText: 'API Key',
-                    hintText: _keyPresent ? '已保存在系统钥匙串，留空保持不变' : '输入 API Key',
-                  ),
-                ),
-                if (_keychainError != null) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    _keychainError!,
-                    style: TextStyle(fontSize: 11.5, color: hampanelDanger),
-                  ),
-                ],
-                if (_keyPresent) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    '密钥已在系统钥匙串中。',
-                    style: TextStyle(fontSize: 11, color: hampanelMuted),
-                  ),
-                ],
-              ],
-            ),
-          ),
+          maxWidth: 560,
           actions: [
             TextButton(
               onPressed: () async {
@@ -247,13 +172,88 @@ class _AiPageState extends State<AiPage> {
               child: const Text('保存'),
             ),
           ],
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '配置保存在管理端；API 密钥只写入操作系统钥匙串，不写入配置文件。',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: hampanelMuted,
+                  height: 1.5,
+                ),
+              ),
+              const SizedBox(height: 14),
+              DropdownButtonFormField<String>(
+                initialValue: protocol,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: '协议'),
+                items: const [
+                  DropdownMenuItem(
+                    value: 'chat_completions',
+                    child: Text(
+                      'Chat Completions',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  DropdownMenuItem(
+                    value: 'responses',
+                    child: Text('Responses', overflow: TextOverflow.ellipsis),
+                  ),
+                ],
+                onChanged: (value) {
+                  if (value != null) setPageState(() => protocol = value);
+                },
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                initialValue: baseUrl,
+                onChanged: (value) => baseUrl = value,
+                decoration: const InputDecoration(
+                  labelText: 'Base URL',
+                  hintText: 'https://api.openai.com/v1',
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                initialValue: model,
+                onChanged: (value) => model = value,
+                decoration: const InputDecoration(labelText: '模型'),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                onChanged: (value) => key = value,
+                obscureText: true,
+                decoration: InputDecoration(
+                  labelText: 'API Key',
+                  hintText: _keyPresent ? '已保存在系统钥匙串，留空保持不变' : '输入 API Key',
+                ),
+              ),
+              if (_keychainError != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _keychainError!,
+                  style: TextStyle(fontSize: 11.5, color: hampanelDanger),
+                ),
+              ],
+              if (_keyPresent) ...[
+                const SizedBox(height: 6),
+                Text(
+                  '密钥已在系统钥匙串中。',
+                  style: TextStyle(fontSize: 11, color: hampanelMuted),
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     );
 
-    if (saved == true) {
-      final baseUrl = baseController.text.trim();
-      final model = modelController.text.trim();
+    if (saved == true && mounted) {
+      baseUrl = baseUrl.trim();
+      model = model.trim();
+      key = key.trim();
       final uri = Uri.tryParse(baseUrl);
       if (uri == null ||
           (uri.scheme != 'https' && uri.scheme != 'http') ||
@@ -270,8 +270,8 @@ class _AiPageState extends State<AiPage> {
           sensitivePaths: AiToolPreferences.sensitivePaths.value.toList(),
         );
         try {
-          if (keyController.text.trim().isNotEmpty) {
-            await AiKeychain.writeKey(keyController.text.trim());
+          if (key.isNotEmpty) {
+            await AiKeychain.writeKey(key);
           }
           await updated.save();
           await _loadConfig();
@@ -281,10 +281,6 @@ class _AiPageState extends State<AiPage> {
         }
       }
     }
-
-    baseController.dispose();
-    modelController.dispose();
-    keyController.dispose();
   }
 
   void _resetChat() {
@@ -321,7 +317,7 @@ class _AiPageState extends State<AiPage> {
           conversation.responsesInput,
         );
         _error = null;
-        });
+      });
       return;
     }
   }
@@ -509,22 +505,14 @@ class _AiPageState extends State<AiPage> {
                 call.arguments,
               );
               if (reviewed == null) {
-                result = jsonEncode({
-                  'ok': false,
-                  'error': '用户取消了本次读取',
-                });
+                result = jsonEncode({'ok': false, 'error': '用户取消了本次读取'});
                 _appendToolNotice('已取消：${tool.summary(call.arguments)}');
               } else {
                 result = reviewed;
-                _appendToolNotice(
-                  '人工预检后发送：${tool.summary(call.arguments)}',
-                );
+                _appendToolNotice('人工预检后发送：${tool.summary(call.arguments)}');
               }
             } catch (error) {
-              result = jsonEncode({
-                'ok': false,
-                'error': describeError(error),
-              });
+              result = jsonEncode({'ok': false, 'error': describeError(error)});
               _appendToolNotice('预检失败：${tool.summary(call.arguments)}');
             }
           } else if (tool.mutating ||
@@ -704,9 +692,7 @@ class _AiPageState extends State<AiPage> {
         ..writeln(entry.text)
         ..writeln();
     }
-    await Clipboard.setData(
-      ClipboardData(text: buffer.toString().trimRight()),
-    );
+    await Clipboard.setData(ClipboardData(text: buffer.toString().trimRight()));
     _toast('已复制整个对话');
   }
 
@@ -816,7 +802,10 @@ class _AiPageState extends State<AiPage> {
                                       ),
                               )
                             : ListView.builder(
-                                padding: pageContentPadding(context, top: 0).copyWith(bottom: 12),
+                                padding: pageContentPadding(
+                                  context,
+                                  top: 0,
+                                ).copyWith(bottom: 12),
                                 itemCount: _messages.length,
                                 itemBuilder: (context, index) =>
                                     _bubble(_messages[index]),
@@ -834,7 +823,10 @@ class _AiPageState extends State<AiPage> {
                           ),
                         ),
                       Container(
-                        padding: pageContentPadding(context, top: 10).copyWith(bottom: 18),
+                        padding: pageContentPadding(
+                          context,
+                          top: 10,
+                        ).copyWith(bottom: 18),
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [

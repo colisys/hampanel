@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_client.dart';
 import '../../core/session.dart';
+import '../../ui/form_page.dart';
 import '../../ui/layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
@@ -66,10 +67,7 @@ class _HoneypotPageState extends State<HoneypotPage> {
     try {
       final task = await center.submit(kind, params: params, title: title);
       if (!mounted) return;
-      showAppSnackBar(
-        context,
-        SnackBar(content: Text('已提交任务：${task.title}')),
-      );
+      showAppSnackBar(context, SnackBar(content: Text('已提交任务：${task.title}')));
       final finished = await center.waitFor(task.id);
       if (!mounted) return;
       if (finished?.status != 'succeeded') {
@@ -81,10 +79,7 @@ class _HoneypotPageState extends State<HoneypotPage> {
       await _load();
     } catch (error) {
       if (!mounted) return;
-      showAppSnackBar(
-        context,
-        SnackBar(content: Text(describeError(error))),
-      );
+      showAppSnackBar(context, SnackBar(content: Text(describeError(error))));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -92,11 +87,21 @@ class _HoneypotPageState extends State<HoneypotPage> {
 
   Future<void> _start() async {
     var selectedPort = _mode == 'ssh' ? '12222' : '18080';
-    final portText = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
+    final portText = await pushFormPage<String>(
+      context,
+      (context) => FormPage(
         title: const Text('启动蜜罐'),
-        content: Column(
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(selectedPort.trim()),
+            child: const Text('确认公开并启动'),
+          ),
+        ],
+        child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -119,16 +124,6 @@ class _HoneypotPageState extends State<HoneypotPage> {
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(selectedPort.trim()),
-            child: const Text('确认公开并启动'),
-          ),
-        ],
       ),
     );
 
@@ -154,10 +149,7 @@ class _HoneypotPageState extends State<HoneypotPage> {
       await _load();
     } catch (error) {
       if (!mounted) return;
-      showAppSnackBar(
-        context,
-        SnackBar(content: Text(describeError(error))),
-      );
+      showAppSnackBar(context, SnackBar(content: Text(describeError(error))));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -165,7 +157,9 @@ class _HoneypotPageState extends State<HoneypotPage> {
 
   Future<void> _showConsole(String id) async {
     try {
-      final json = await _api.getJson('/api/v1/security/honeypot/console?id=$id');
+      final json = await _api.getJson(
+        '/api/v1/security/honeypot/console?id=$id',
+      );
       final map = json as Map<String, dynamic>? ?? const {};
       if (!mounted) return;
       await showDialog<void>(
@@ -194,10 +188,7 @@ class _HoneypotPageState extends State<HoneypotPage> {
       );
     } catch (error) {
       if (!mounted) return;
-      showAppSnackBar(
-        context,
-        SnackBar(content: Text(describeError(error))),
-      );
+      showAppSnackBar(context, SnackBar(content: Text(describeError(error))));
     }
   }
 
@@ -211,7 +202,8 @@ class _HoneypotPageState extends State<HoneypotPage> {
     final sessions = ((status['sessions'] as List<dynamic>?) ?? const [])
         .whereType<Map<String, dynamic>>()
         .toList();
-    final ready = qemu && imageReady && (status['kernel'] as String?)?.isNotEmpty == true;
+    final ready =
+        qemu && imageReady && (status['kernel'] as String?)?.isNotEmpty == true;
 
     return Scaffold(
       appBar: AppBar(
@@ -233,10 +225,7 @@ class _HoneypotPageState extends State<HoneypotPage> {
               children: [
                 PanelCard(
                   title: '运行环境',
-                  trailing: StatusPill(
-                    text: ready ? '就绪' : '未就绪',
-                    good: ready,
-                  ),
+                  trailing: StatusPill(text: ready ? '就绪' : '未就绪', good: ready),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -294,7 +283,6 @@ class _HoneypotPageState extends State<HoneypotPage> {
                         items: const [
                           DropdownMenuItem(value: 'web', child: Text('Web 蜜罐')),
                           DropdownMenuItem(value: 'ssh', child: Text('SSH 蜜罐')),
-
                         ],
                         onChanged: _busy
                             ? null
@@ -329,7 +317,10 @@ class _HoneypotPageState extends State<HoneypotPage> {
                   child: sessions.isEmpty
                       ? Text(
                           '暂无 guest。',
-                          style: TextStyle(fontSize: 11.5, color: hampanelMuted),
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: hampanelMuted,
+                          ),
                         )
                       : Column(
                           children: [
@@ -398,9 +389,7 @@ class _HoneypotPageState extends State<HoneypotPage> {
               style: TextStyle(fontSize: 12, color: hampanelMuted),
             ),
           ),
-          Expanded(
-            child: Text(value, style: const TextStyle(fontSize: 12)),
-          ),
+          Expanded(child: Text(value, style: const TextStyle(fontSize: 12))),
         ],
       ),
     );
