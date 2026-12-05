@@ -16,7 +16,6 @@ import 'registries_section.dart';
 import 'settings_section.dart';
 import 'volumes_section.dart';
 
-
 class DockerPage extends StatefulWidget {
   const DockerPage({super.key, this.active = true});
 
@@ -89,7 +88,8 @@ class _DockerPageState extends State<DockerPage> {
       });
     } on ApiException catch (error) {
       String? configured;
-      if (error.code == 'engine_unavailable' || error.code == 'engine_stopped') {
+      if (error.code == 'engine_unavailable' ||
+          error.code == 'engine_stopped') {
         try {
           final settings = await _api.getJson('/api/v1/docker/settings');
           if (settings is Map<String, dynamic>) {
@@ -127,10 +127,12 @@ class _DockerPageState extends State<DockerPage> {
       );
       if (!mounted) return;
       _toast('已提交任务：${task.title}');
-      unawaited(center.waitFor(task.id).then((_) async {
-        if (!mounted) return;
-        await _checkConnection();
-      }));
+      unawaited(
+        center.waitFor(task.id).then((_) async {
+          if (!mounted) return;
+          await _checkConnection();
+        }),
+      );
     } catch (error) {
       _toast(describeError(error));
     } finally {
@@ -169,10 +171,7 @@ class _DockerPageState extends State<DockerPage> {
     if (_engineMissing) {
       return Column(
         children: [
-          PageHeader(
-            title: '容器',
-            subtitle: '未检测到 $_engineLabel',
-          ),
+          PageHeader(title: '容器', subtitle: '未检测到 $_engineLabel'),
           Expanded(
             child: EmptyState(
               icon: Icons.widgets_outlined,
@@ -234,7 +233,7 @@ class _DockerPageState extends State<DockerPage> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final narrow = constraints.maxWidth < 760;
+        final narrow = constraints.maxWidth < kSectionRailBreakpoint;
         final content = _buildSection();
         if (narrow) {
           return Column(
@@ -252,8 +251,7 @@ class _DockerPageState extends State<DockerPage> {
                       SubNavMenu(
                         items: _sectionLabels,
                         index: _selected,
-                        onChanged: (value) =>
-                            setState(() => _selected = value),
+                        onChanged: (value) => setState(() => _selected = value),
                       ),
                       const Spacer(),
                       Text(
@@ -285,15 +283,9 @@ class _DockerPageState extends State<DockerPage> {
   Widget _buildSection() {
     switch (_selected) {
       case 0:
-        return _OverviewSection(
-          engine: _engine,
-          refreshEpoch: _refreshEpoch,
-        );
+        return _OverviewSection(engine: _engine, refreshEpoch: _refreshEpoch);
       case 1:
-        return ContainersSection(
-          engine: _engine,
-          refreshEpoch: _refreshEpoch,
-        );
+        return ContainersSection(engine: _engine, refreshEpoch: _refreshEpoch);
       case 2:
         return ComposeSection(refreshEpoch: _refreshEpoch);
       case 3:
@@ -303,10 +295,7 @@ class _DockerPageState extends State<DockerPage> {
       case 5:
         return VolumesSection(refreshEpoch: _refreshEpoch);
       case 6:
-        return RegistriesSection(
-          engine: _engine,
-          refreshEpoch: _refreshEpoch,
-        );
+        return RegistriesSection(engine: _engine, refreshEpoch: _refreshEpoch);
       case 7:
         return DockerSettingsSection(
           engine: _engine,
@@ -381,9 +370,7 @@ class _OverviewSectionState extends State<_OverviewSection> {
           subtitle: overview == null
               ? '容器运行状态汇总'
               : '${overview.engine} · ${overview.running} 个运行中容器',
-          actions: [
-            PageRefreshButton(onPressed: _load),
-          ],
+          actions: [PageRefreshButton(onPressed: _load)],
         ),
         if (_error != null) ErrorBanner(message: _error!, onRetry: _load),
         Expanded(
@@ -441,7 +428,7 @@ class _OverviewSectionState extends State<_OverviewSection> {
                       ],
                     ),
                   ],
-                )
+                ),
         ),
       ],
     );

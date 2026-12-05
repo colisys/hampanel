@@ -42,10 +42,7 @@ class PageHeader extends StatelessWidget {
         ),
         if (subtitle != null) ...[
           const SizedBox(height: 4),
-          Text(
-            subtitle!,
-            style: TextStyle(fontSize: 12.5, color: hampanelMuted),
-          ),
+          Text(subtitle!, style: supportingTextStyle),
         ],
       ],
     );
@@ -74,7 +71,13 @@ class PageHeader extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Expanded(child: titleBlock),
-                ...actions,
+                for (var i = 0; i < actions.length; i++) ...[
+                  if (i > 0 &&
+                      actions[i - 1] is! SizedBox &&
+                      actions[i] is! SizedBox)
+                    const SizedBox(width: kControlGap),
+                  actions[i],
+                ],
               ],
             ),
     );
@@ -325,7 +328,7 @@ class EmptyState extends StatelessWidget {
               Text(
                 message!,
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12, color: hampanelMuted),
+                style: supportingTextStyle,
               ),
             ],
             if (action != null) ...[SizedBox(height: 16), action!],

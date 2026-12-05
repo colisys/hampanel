@@ -11,7 +11,9 @@ import '../../ui/layout.dart';
 import '../../ui/widgets.dart';
 
 class PackagesTab extends StatefulWidget {
-  const PackagesTab({super.key});
+  const PackagesTab({super.key, this.desktopHeader = false});
+
+  final bool desktopHeader;
 
   @override
   State<PackagesTab> createState() => _PackagesTabState();
@@ -63,9 +65,11 @@ class _PackagesTabState extends State<PackagesTab> {
       );
       if (!mounted) return;
       _toast('已提交任务：${task.title}');
-      unawaited(center.waitFor(task.id).then((_) {
-        if (mounted) _load();
-      }));
+      unawaited(
+        center.waitFor(task.id).then((_) {
+          if (mounted) _load();
+        }),
+      );
     } catch (error) {
       _toast(describeError(error));
     } finally {
@@ -79,9 +83,11 @@ class _PackagesTabState extends State<PackagesTab> {
       final task = await center.submit('package.refresh', title: '刷新软件源');
       if (!mounted) return;
       _toast('已提交任务：${task.title}');
-      unawaited(center.waitFor(task.id).then((_) {
-        if (mounted) _load();
-      }));
+      unawaited(
+        center.waitFor(task.id).then((_) {
+          if (mounted) _load();
+        }),
+      );
     } catch (error) {
       _toast(describeError(error));
     }
@@ -106,9 +112,11 @@ class _PackagesTabState extends State<PackagesTab> {
       );
       if (!mounted) return;
       _toast('已提交任务：${task.title}');
-      unawaited(center.waitFor(task.id).then((_) {
-        if (mounted) _load();
-      }));
+      unawaited(
+        center.waitFor(task.id).then((_) {
+          if (mounted) _load();
+        }),
+      );
     } catch (error) {
       _toast(describeError(error));
     } finally {
@@ -142,6 +150,24 @@ class _PackagesTabState extends State<PackagesTab> {
 
   @override
   Widget build(BuildContext context) {
+    final content = _buildContent(context);
+    if (!widget.desktopHeader) return content;
+    final status = _status;
+    return Column(
+      children: [
+        PageHeader(
+          title: '系统工具',
+          actions:
+              status != null && status.available && !_loading && _error == null
+              ? _storeActions(status).skip(2).toList()
+              : [],
+        ),
+        Expanded(child: content),
+      ],
+    );
+  }
+
+  Widget _buildContent(BuildContext context) {
     if (_loading) return const LoadingView();
     if (_error != null) {
       return SingleChildScrollView(
@@ -202,7 +228,7 @@ class _PackagesTabState extends State<PackagesTab> {
                       style: TextStyle(fontSize: 11.5, color: hampanelMuted),
                     ),
                     const Spacer(),
-                    ..._storeActions(status).skip(2),
+                    if (!widget.desktopHeader) ..._storeActions(status).skip(2),
                   ],
                 ),
         ),
@@ -280,23 +306,10 @@ class _PackagesTabState extends State<PackagesTab> {
                             Row(
                               children: [
                                 Expanded(
-                                  child: Wrap(
-                                    spacing: 10,
-                                    runSpacing: 8,
-                                    crossAxisAlignment:
-                                        WrapCrossAlignment.center,
-                                    children: [
-                                      Text(
-                                        tool.binary,
-                                        style: monospace.copyWith(
-                                          fontSize: 11.5,
-                                        ),
-                                      ),
-                                      StatusPill(
-                                        text: tool.installed ? '已安装' : '未安装',
-                                        good: tool.installed,
-                                      ),
-                                    ],
+                                  child: Text(
+                                    tool.binary,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: monospace.copyWith(fontSize: 11.5),
                                   ),
                                 ),
                                 const SizedBox(width: 8),
@@ -341,10 +354,6 @@ class _PackagesTabState extends State<PackagesTab> {
                                 tool.binary,
                                 style: monospace.copyWith(fontSize: 11.5),
                               ),
-                            ),
-                            StatusPill(
-                              text: tool.installed ? '已安装' : '未安装',
-                              good: tool.installed,
                             ),
                             const SizedBox(width: 10),
                             installButton,

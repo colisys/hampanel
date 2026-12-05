@@ -334,36 +334,43 @@ class _FilesPageState extends State<FilesPage> {
         ..addAll(paths);
     });
     return [
-      Text('已选择 ${_selectedPaths.length} 项'),
-      TextButton(
-        onPressed: enabled && !_selectedPaths.containsAll(visible)
-            ? () => apply(_selectedPaths.union(visible))
-            : null,
-        child: const Text('全选'),
+      MenuAnchor(
+        builder: (context, controller, child) => OutlinedButton.icon(
+          onPressed: enabled
+              ? () => controller.isOpen ? controller.close() : controller.open()
+              : null,
+          icon: const Icon(Icons.checklist, size: 16),
+          label: Text(
+            _selectedPaths.isEmpty ? '选择' : '已选择 ${_selectedPaths.length} 项',
+          ),
+        ),
+        menuChildren: [
+          MenuItemButton(
+            onPressed: !_selectedPaths.containsAll(visible)
+                ? () => apply(_selectedPaths.union(visible))
+                : null,
+            child: const Text('全选'),
+          ),
+          MenuItemButton(
+            onPressed: () => apply(
+              _selectedPaths
+                  .difference(visible)
+                  .union(visible.difference(_selectedPaths)),
+            ),
+            child: const Text('反选'),
+          ),
+          MenuItemButton(
+            onPressed: _selectedPaths.isEmpty ? null : () => apply({}),
+            child: const Text('清空'),
+          ),
+        ],
       ),
-      TextButton(
-        onPressed: enabled && visible.isNotEmpty
-            ? () => apply(
-                _selectedPaths
-                    .difference(visible)
-                    .union(visible.difference(_selectedPaths)),
-              )
-            : null,
-        child: const Text('反选'),
-      ),
-      TextButton(
-        onPressed: enabled && _selectedPaths.isNotEmpty
-            ? () => apply({})
-            : null,
-        child: const Text('清空'),
-      ),
-      OutlinedButton.icon(
-        onPressed: enabled && _selectedPaths.isNotEmpty
-            ? _deleteSelected
-            : null,
-        icon: const Icon(Icons.delete_outline, size: 16),
-        label: const Text('移入回收站'),
-      ),
+      if (_selectedPaths.isNotEmpty)
+        OutlinedButton.icon(
+          onPressed: enabled ? _deleteSelected : null,
+          icon: const Icon(Icons.delete_outline, size: 16),
+          label: const Text('移入回收站'),
+        ),
     ];
   }
 
@@ -607,11 +614,9 @@ class _FilesPageState extends State<FilesPage> {
     final compact = MediaQuery.sizeOf(context).width < 720;
     final horizontal = compact ? 12.0 : 24.0;
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        PageHeader(
-          title: '文件',
-          actions: [PageRefreshButton(onPressed: () => _load(_path))],
-        ),
+        const PageHeader(title: '文件'),
         if (!compact)
           Padding(
             padding: EdgeInsets.fromLTRB(horizontal, 0, horizontal, 8),

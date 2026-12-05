@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hampanel/ui/log_viewer.dart';
+import 'package:hampanel/ui/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
@@ -11,12 +12,12 @@ void main() {
         var advancedOpened = false;
         await tester.pumpWidget(
           MaterialApp(
+            theme: buildHampanelTheme(),
             home: Scaffold(
               body: Builder(
                 builder: (context) => MediaQuery(
-                  data: MediaQuery.of(context).copyWith(
-                    textScaler: TextScaler.linear(scale),
-                  ),
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: TextScaler.linear(scale)),
                   child: Align(
                     alignment: Alignment.topLeft,
                     child: SizedBox(
@@ -37,7 +38,12 @@ void main() {
         final field = find.byType(TextField);
         final advanced = find.widgetWithText(OutlinedButton, '高级筛选');
         final copy = find.widgetWithIcon(IconButton, Icons.copy_all_outlined);
-        expect(tester.getSize(field).height, tester.getSize(advanced).height);
+        final border = InputDecorator.containerOf(
+          tester.element(
+            find.descendant(of: field, matching: find.byType(EditableText)),
+          ),
+        )!;
+        expect(border.size.height, tester.getSize(advanced).height);
         expect(tester.getRect(advanced).right, lessThanOrEqualTo(width));
         expect(tester.getRect(copy).right, lessThanOrEqualTo(width));
         if (width == 320) {

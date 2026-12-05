@@ -258,11 +258,21 @@ class _RuntimesPageState extends State<RuntimesPage> {
   @override
   Widget build(BuildContext context) {
     final visible = _visibleEnvironments;
-    final content = Column(
+    Widget content({required bool narrow}) => Column(
       children: [
         PageHeader(
           title: '运行环境',
-          actions: [PageRefreshButton(onPressed: _load, refreshing: _loading)],
+          actions: [
+            if (!narrow) ...[
+              FilledButton.icon(
+                onPressed: _busy || _catalog == null ? null : _create,
+                icon: const Icon(Icons.add, size: 16),
+                label: const Text('新建运行环境'),
+              ),
+              const SizedBox(width: 8),
+            ],
+            PageRefreshButton(onPressed: _load, refreshing: _loading),
+          ],
         ),
         if (_error != null) ErrorBanner(message: _error!, onRetry: _load),
         Expanded(
@@ -315,11 +325,11 @@ class _RuntimesPageState extends State<RuntimesPage> {
     );
     return LayoutBuilder(
       builder: (context, constraints) {
-        final narrow = constraints.maxWidth < 760;
+        final narrow = constraints.maxWidth < kSectionRailBreakpoint;
         if (narrow) {
           return Column(
             children: [
-              Expanded(child: content),
+              Expanded(child: content(narrow: true)),
               Container(
                 decoration: BoxDecoration(
                   border: Border(top: BorderSide(color: hampanelBorder)),
@@ -363,7 +373,7 @@ class _RuntimesPageState extends State<RuntimesPage> {
                 () => _category = _categoryId(_categoryLabels[index]),
               ),
             ),
-            Expanded(child: content),
+            Expanded(child: content(narrow: false)),
           ],
         );
       },

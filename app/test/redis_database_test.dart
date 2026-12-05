@@ -133,6 +133,55 @@ void main() {
     expect(find.text('连接方式'), findsNothing);
   });
 
+  testWidgets('desktop categories share the header registration action', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1200, 800);
+    addTearDown(tester.view.reset);
+    final session = _Session();
+    addTearDown(session.dispose);
+    await tester.pumpWidget(
+      PanelScope(
+        session: session,
+        child: const MaterialApp(home: Scaffold(body: DatabasesPage())),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final rail = find.byType(SubNav);
+    final header = find.byType(PageHeader);
+    final register = find.descendant(
+      of: header,
+      matching: find.widgetWithText(FilledButton, '登记实例'),
+    );
+    final refresh = find.descendant(
+      of: header,
+      matching: find.byType(PageRefreshButton),
+    );
+    expect(rail, findsOneWidget);
+    expect(register, findsOneWidget);
+    expect(tester.getCenter(rail).dx, lessThan(tester.getCenter(header).dx));
+    expect(
+      tester.getCenter(register).dx,
+      lessThan(tester.getCenter(refresh).dx),
+    );
+
+    Finder category(String label) =>
+        find.descendant(of: rail, matching: find.text(label));
+    await tester.tap(category('GraphQL'));
+    await tester.pumpAndSettle();
+    expect(find.text('GraphQL 连接'), findsOneWidget);
+    expect(register, findsNothing);
+    await tester.tap(category('SQLite'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<PageHeader>(header).title, 'SQLite');
+    await tester.tap(register);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('受管主机上的 SQLite 文件绝对路径'), findsOneWidget);
+  });
+
   testWidgets('opening Redis connects xterm without loading SQL data', (
     tester,
   ) async {

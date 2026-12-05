@@ -69,9 +69,11 @@ class _ServicesPageState extends State<ServicesPage> {
       );
       if (!mounted) return;
       _toast('已提交任务：${task.title}');
-      unawaited(center.waitFor(task.id).then((_) {
-        if (mounted) _load();
-      }));
+      unawaited(
+        center.waitFor(task.id).then((_) {
+          if (mounted) _load();
+        }),
+      );
     } catch (error) {
       _toast(describeError(error));
     }
@@ -142,9 +144,7 @@ class _ServicesPageState extends State<ServicesPage> {
         PageHeader(
           title: '服务',
           subtitle: '${_filtered.length} 个单元',
-          actions: [
-            PageRefreshButton(onPressed: _load, refreshing: _loading),
-          ],
+          actions: [PageRefreshButton(onPressed: _load, refreshing: _loading)],
         ),
         Padding(
           padding: pageContentPadding(context, top: 0).copyWith(bottom: 8),
@@ -171,73 +171,86 @@ class _ServicesPageState extends State<ServicesPage> {
               ? _serviceCards()
               : Padding(
                   padding: pageContentPadding(context, top: 4),
-                  child: Card(
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) => Card(
+                      margin: EdgeInsets.zero,
                       child: SingleChildScrollView(
-                        child: DataTable(
-                            headingRowHeight: 38,
-                            dataRowMinHeight: 34,
-                            dataRowMaxHeight: 46,
-                            columns: const [
-                              DataColumn(label: Text('服务单元')),
-                              DataColumn(label: Text('状态')),
-                              DataColumn(label: Text('子状态')),
-                              DataColumn(label: Text('描述')),
-                              DataColumn(label: Text('操作')),
-                            ],
-                            rows: [
-                              for (final service in _filtered)
-                                DataRow(
-                                  cells: [
-                                    DataCell(
-                                      Text(
-                                        service.unit,
-                                        style: monospace.copyWith(fontSize: 12),
-                                      ),
-                                    ),
-                                    DataCell(
-                                      StatusPill(
-                                        text: service.active,
-                                        good: service.running,
-                                      ),
-                                    ),
-                                    DataCell(
-                                      Text(
-                                        service.sub,
-                                        style: TextStyle(
-                                          fontSize: 11.5,
-                                          color: hampanelMuted,
-                                        ),
-                                      ),
-                                    ),
-                                    DataCell(
-                                      ConstrainedBox(
-                                        constraints: const BoxConstraints(
-                                          maxWidth: 420,
-                                        ),
-                                        child: Text(
-                                          service.description,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            fontSize: 11.5,
+                        scrollDirection: Axis.horizontal,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minWidth: constraints.maxWidth,
+                          ),
+                          child: SingleChildScrollView(
+                            child: DataTable(
+                              headingRowHeight: 38,
+                              dataRowMinHeight: 34,
+                              dataRowMaxHeight: 46,
+                              columns: const [
+                                DataColumn(label: Text('服务单元')),
+                                DataColumn(label: Text('状态')),
+                                DataColumn(label: Text('子状态')),
+                                DataColumn(
+                                  label: Text('描述'),
+                                  columnWidth: IntrinsicColumnWidth(flex: 1),
+                                ),
+                                DataColumn(label: Text('操作')),
+                              ],
+                              rows: [
+                                for (final service in _filtered)
+                                  DataRow(
+                                    cells: [
+                                      DataCell(
+                                        Text(
+                                          service.unit,
+                                          style: monospace.copyWith(
+                                            fontSize: 12,
                                           ),
                                         ),
                                       ),
-                                    ),
-                                    DataCell(
-                                      ServiceActions(
-                                        onAction: (action) =>
-                                            _run(service, action),
-                                        onEdit: () => _openEditor(service),
-                                        onLogs: () => _showLogs(service),
+                                      DataCell(
+                                        StatusPill(
+                                          text: service.active,
+                                          good: service.running,
+                                        ),
                                       ),
-                                    ),
-                                  ],
-                                ),
-                            ],
+                                      DataCell(
+                                        Text(
+                                          service.sub,
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            color: hampanelMuted,
+                                          ),
+                                        ),
+                                      ),
+                                      DataCell(
+                                        ConstrainedBox(
+                                          constraints: const BoxConstraints(
+                                            maxWidth: 420,
+                                          ),
+                                          child: Text(
+                                            service.description,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 11.5,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      DataCell(
+                                        ServiceActions(
+                                          onAction: (action) =>
+                                              _run(service, action),
+                                          onEdit: () => _openEditor(service),
+                                          onLogs: () => _showLogs(service),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                              ],
+                            ),
                           ),
                         ),
+                      ),
                     ),
                   ),
                 ),

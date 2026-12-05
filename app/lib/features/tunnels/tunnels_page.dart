@@ -30,8 +30,6 @@ class _TunnelsPageState extends State<TunnelsPage> {
   bool _loading = true;
   bool _sshAvailable = false;
   bool _socatAvailable = false;
-  String _sshVersion = '';
-  String _socatVersion = '';
   String? _serverPlatform;
   String? _error;
 
@@ -81,9 +79,7 @@ class _TunnelsPageState extends State<TunnelsPage> {
       setState(() {
         _profiles = profiles;
         _sshAvailable = ssh.available;
-        _sshVersion = ssh.version;
         _socatAvailable = socat.available;
-        _socatVersion = socat.version;
         _serverPlatform = platform;
         _loading = false;
       });
@@ -456,7 +452,6 @@ class _TunnelsPageState extends State<TunnelsPage> {
       children: [
         PageHeader(
           title: '端口穿透',
-          subtitle: '管理端 SSH 隧道：-L / -R / -D / -J，以及 socat 中继',
           actions: [
             FilledButton.icon(
               onPressed: _loading ? null : _create,
@@ -497,14 +492,7 @@ class _TunnelsPageState extends State<TunnelsPage> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      '管理端 ${Platform.operatingSystem} · 远端 ${_serverPlatform ?? '未知'}'
-                      '${_sshVersion.isNotEmpty ? ' · ${_sshVersion.split('\n').first}' : ''}'
-                      '${_socatVersion.isNotEmpty ? ' · ${_socatVersion.split('\n').first}' : ''}',
-                      style: TextStyle(fontSize: 11.5, color: hampanelMuted),
-                    ),
-                    SizedBox(height: 12),
+                    const SizedBox(height: 12),
                     if (_profiles.isEmpty)
                       EmptyState(
                         icon: Icons.swap_horiz,

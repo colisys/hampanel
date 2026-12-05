@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -30,10 +31,19 @@ const _systemPrompt = '''
 ''';
 
 class AiPage extends StatefulWidget {
-  const AiPage({super.key, this.active = true});
+  const AiPage({
+    super.key,
+    this.active = true,
+    this.loadConfig = AiConfig.load,
+    this.readKey = AiKeychain.readKey,
+    this.loadConversations = ConversationStore.load,
+  });
 
   /// IndexedStack 会构建所有隐藏页；本地钥匙串只在页签激活时读取。
   final bool active;
+  final Future<AiConfig?> Function() loadConfig;
+  final Future<String?> Function() readKey;
+  final Future<List<AiConversation>> Function() loadConversations;
 
   @override
   State<AiPage> createState() => _AiPageState();
@@ -98,16 +108,16 @@ class _AiPageState extends State<AiPage> {
 
   Future<void> _loadConfig() async {
     _configLoaded = true;
-    final config = await AiConfig.load() ?? AiConfig.defaults();
+    final config = await widget.loadConfig() ?? AiConfig.defaults();
     String? key;
     String? keyError;
     try {
-      key = await AiKeychain.readKey();
+      key = await widget.readKey();
     } catch (error) {
       keyError = error.toString();
     }
     final stored = _conversations.isEmpty
-        ? await ConversationStore.load()
+        ? await widget.loadConversations()
         : const <AiConversation>[];
     if (!mounted) return;
     setState(() {
@@ -704,12 +714,13 @@ class _AiPageState extends State<AiPage> {
 
   @override
   Widget build(BuildContext context) {
-    final compact = MediaQuery.sizeOf(context).width < 720;
+    final compact = MediaQuery.sizeOf(context).width < kCompactBreakpoint;
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     return Column(
       children: [
         PageHeader(
           title: 'AI 助手',
-          subtitle: '一句话管理服务器 · 白名单工具 · 关键操作人工审核',
+          subtitle: compact ? null : '白名单工具 · 修改需人工批准',
           actions: [
             IconButton(
               tooltip: '复制整个对话',
@@ -742,37 +753,6 @@ class _AiPageState extends State<AiPage> {
         if (_loading)
           const Expanded(child: LoadingView())
         else ...[
-          if (_keychainError != null || !_keyPresent)
-            Padding(
-              padding: pageContentPadding(context, top: 0).copyWith(bottom: 8),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: hampanelSurfaceAlt,
-                  borderRadius: BorderRadius.circular(3),
-                  border: Border.all(color: hampanelWarning, width: 2),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.key_off_outlined,
-                      size: 18,
-                      color: hampanelWarning,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        _keychainError ??
-                            '尚未保存 API Key。密钥保存在本机安全存储中（桌面使用系统钥匙串），不会写入配置文件。',
-                        style: const TextStyle(fontSize: 12, height: 1.4),
-                      ),
-                    ),
-                    TextButton(onPressed: _openConfig, child: const Text('配置')),
-                  ],
-                ),
-              ),
-            ),
           Expanded(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -785,48 +765,63 @@ class _AiPageState extends State<AiPage> {
                   child: Column(
                     children: [
                       Expanded(
-                        child: _messages.isEmpty
-                            ? EmptyState(
-                                icon: Icons.auto_awesome,
-                                title: '用一句话管理服务器',
-                                message:
-                                    '例如：“检查磁盘占用，清理 /tmp 下超过 7 天的日志”，'
-                                    '或“列出最近失败的 systemd 服务”。\n'
-                                    'AI 只能调用系统设置中勾选的白名单工具，无法执行任意 shell；'
-                                    '删除只会进入回收站，所有修改操作均由你人工批准。',
-                                action: _config == null
-                                    ? null
-                                    : TextButton(
-                                        onPressed: _openConfig,
-                                        child: const Text('配置 AI 服务'),
-                                      ),
+                        child: CustomScrollView(
+                          slivers: [
+                            if (_keychainError != null || !_keyPresent)
+                              SliverToBoxAdapter(child: _keyWarning()),
+                            if (_error != null)
+                              SliverToBoxAdapter(
+                                child: Padding(
+                                  padding: pageContentPadding(context),
+                                  child: Text(
+                                    _error!,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: hampanelDanger,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            if (_messages.isEmpty)
+                              SliverFillRemaining(
+                                hasScrollBody: false,
+                                child: EmptyState(
+                                  icon: Icons.auto_awesome,
+                                  title: '用一句话管理服务器',
+                                  message: '仅调用白名单工具，修改需人工批准。',
+                                  action: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      _AiPromptCarousel(active: widget.active),
+                                      if (_config != null && _keyPresent)
+                                        TextButton(
+                                          onPressed: _openConfig,
+                                          child: const Text('配置 AI 服务'),
+                                        ),
+                                    ],
+                                  ),
+                                ),
                               )
-                            : ListView.builder(
+                            else
+                              SliverPadding(
                                 padding: pageContentPadding(
                                   context,
                                   top: 0,
                                 ).copyWith(bottom: 12),
-                                itemCount: _messages.length,
-                                itemBuilder: (context, index) =>
-                                    _bubble(_messages[index]),
+                                sliver: SliverList.builder(
+                                  itemCount: _messages.length,
+                                  itemBuilder: (context, index) =>
+                                      _bubble(_messages[index]),
+                                ),
                               ),
-                      ),
-                      if (_error != null)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 24),
-                          child: Text(
-                            _error!,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              color: hampanelDanger,
-                            ),
-                          ),
+                          ],
                         ),
+                      ),
                       Container(
                         padding: pageContentPadding(
                           context,
-                          top: 10,
-                        ).copyWith(bottom: 18),
+                          top: keyboardOpen ? 4 : 10,
+                        ).copyWith(bottom: keyboardOpen ? 4 : 18),
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
@@ -834,7 +829,7 @@ class _AiPageState extends State<AiPage> {
                               child: TextField(
                                 controller: _inputController,
                                 minLines: 1,
-                                maxLines: compact ? 4 : 6,
+                                maxLines: keyboardOpen ? 2 : (compact ? 4 : 6),
                                 textInputAction: TextInputAction.send,
                                 onSubmitted: (_) => _send(),
                                 decoration: const InputDecoration(
@@ -863,6 +858,35 @@ class _AiPageState extends State<AiPage> {
           ),
         ],
       ],
+    );
+  }
+
+  Widget _keyWarning() {
+    return Padding(
+      padding: pageContentPadding(context, top: 0).copyWith(bottom: 8),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: hampanelSurfaceAlt,
+          borderRadius: BorderRadius.circular(3),
+          border: Border.all(color: hampanelWarning, width: 2),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.key_off_outlined, size: 18, color: hampanelWarning),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                _keychainError ??
+                    '尚未保存 API Key。密钥保存在本机安全存储中（桌面使用系统钥匙串），不会写入配置文件。',
+                style: const TextStyle(fontSize: 12, height: 1.4),
+              ),
+            ),
+            TextButton(onPressed: _openConfig, child: const Text('配置')),
+          ],
+        ),
+      ),
     );
   }
 
@@ -1034,6 +1058,67 @@ class _AiPageState extends State<AiPage> {
                   color: hampanelInkSoft,
                 ),
               ),
+      ),
+    );
+  }
+}
+
+class _AiPromptCarousel extends StatefulWidget {
+  const _AiPromptCarousel({required this.active});
+
+  final bool active;
+
+  @override
+  State<_AiPromptCarousel> createState() => _AiPromptCarouselState();
+}
+
+class _AiPromptCarouselState extends State<_AiPromptCarousel> {
+  static const _prompts = ['查看磁盘占用', '列出失败的服务', '查看容器状态'];
+  Timer? _timer;
+  int _index = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncTimer();
+  }
+
+  @override
+  void didUpdateWidget(covariant _AiPromptCarousel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active != oldWidget.active) _syncTimer();
+  }
+
+  void _syncTimer() {
+    if (!widget.active || MediaQuery.disableAnimationsOf(context)) {
+      _timer?.cancel();
+      _timer = null;
+      return;
+    }
+    _timer ??= Timer.periodic(const Duration(seconds: 4), (_) {
+      setState(() => _index = (_index + 1) % _prompts.length);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedSwitcher(
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 350),
+      child: Text(
+        '试试：${_prompts[_index]}',
+        key: ValueKey(_index),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        textAlign: TextAlign.center,
+        style: TextStyle(fontSize: 12, color: hampanelMuted),
       ),
     );
   }

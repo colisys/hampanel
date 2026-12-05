@@ -627,51 +627,83 @@ class _WafPageState extends State<WafPage> with SingleTickerProviderStateMixin {
   Widget build(BuildContext context) {
     final status = _status;
     final sections = status == null ? const <Widget>[] : _sections(status);
-    return Column(
-      children: [
-        PageHeader(
-          title: 'WAF',
-          actions: [
-            IconButton(
-              tooltip: 'Web 蜜罐管理',
-              icon: const Icon(Icons.hive_outlined),
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const HoneypotPage(initialMode: 'web'),
-                ),
-              ),
+    Widget header(String title) => PageHeader(
+      title: title,
+      actions: [
+        IconButton(
+          tooltip: 'Web 蜜罐管理',
+          icon: const Icon(Icons.hive_outlined),
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const HoneypotPage(initialMode: 'web'),
             ),
-            PageRefreshButton(onPressed: _load),
-          ],
-        ),
-        if (!_loading)
-          TabBar(
-            controller: _sectionTabs,
-            isScrollable: true,
-            tabAlignment: TabAlignment.start,
-            tabs: [for (final label in _sectionLabels) Tab(text: label)],
           ),
-        Expanded(
-          child: _loading
-              ? const LoadingView()
-              : TabBarView(
-                  controller: _sectionTabs,
-                  children: [
-                    for (var index = 0; index < _sectionLabels.length; index++)
-                      ListView(
-                        padding: pageContentPadding(context, top: 4),
-                        children: [
-                          if (_error != null) ...[
-                            ErrorBanner(message: _error!, onRetry: _load),
-                            const SizedBox(height: 12),
-                          ],
-                          if (index < sections.length) sections[index],
-                        ],
-                      ),
-                  ],
-                ),
         ),
+        PageRefreshButton(onPressed: _load, refreshing: _loading),
       ],
+    );
+    Widget section(int index) => ListView(
+      key: PageStorageKey('waf-section-$index'),
+      padding: pageContentPadding(context, top: 4),
+      children: [
+        if (_error != null) ...[
+          ErrorBanner(message: _error!, onRetry: _load),
+          const SizedBox(height: 12),
+        ],
+        if (index < sections.length) sections[index],
+      ],
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < kSectionRailBreakpoint) {
+          return Column(
+            children: [
+              header('WAF'),
+              if (!_loading)
+                TabBar(
+                  controller: _sectionTabs,
+                  isScrollable: true,
+                  tabAlignment: TabAlignment.start,
+                  tabs: [for (final label in _sectionLabels) Tab(text: label)],
+                ),
+              Expanded(
+                child: _loading
+                    ? const LoadingView()
+                    : TabBarView(
+                        controller: _sectionTabs,
+                        children: List.generate(_sectionLabels.length, section),
+                      ),
+              ),
+            ],
+          );
+        }
+        return ListenableBuilder(
+          listenable: _sectionTabs,
+          builder: (context, _) {
+            final index = _sectionTabs.index;
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SubNav(
+                  items: _sectionLabels,
+                  index: index,
+                  onChanged: (value) => _sectionTabs.index = value,
+                ),
+                Expanded(
+                  child: Column(
+                    children: [
+                      header(index == 0 ? 'WAF' : _sectionLabels[index]),
+                      Expanded(
+                        child: _loading ? const LoadingView() : section(index),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
     );
   }
 

@@ -1,5 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
+// Shared metrics for page controls and supporting copy.
+const double kControlHeight = 42;
+const double kTouchControlHeight = 48;
+const double kControlGap = 8;
+const double kControlRadius = 3;
+
+TextStyle get supportingTextStyle =>
+    TextStyle(fontSize: 12.5, height: 1.5, color: hampanelMuted);
+
 class _Palette {
   const _Palette({
     required this.paper,
@@ -170,7 +179,7 @@ ThemeData buildHampanelTheme() {
       elevation: 0,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
-        borderRadius: const BorderRadius.all(Radius.circular(3)),
+        borderRadius: const BorderRadius.all(Radius.circular(kControlRadius)),
         side: mangaBorder,
       ),
     ),
@@ -212,23 +221,23 @@ ThemeData buildHampanelTheme() {
         fontWeight: FontWeight.w600,
       ),
       border: OutlineInputBorder(
-        borderRadius: const BorderRadius.all(Radius.circular(3)),
+        borderRadius: const BorderRadius.all(Radius.circular(kControlRadius)),
         borderSide: mangaBorder,
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: const BorderRadius.all(Radius.circular(3)),
+        borderRadius: const BorderRadius.all(Radius.circular(kControlRadius)),
         borderSide: mangaBorder,
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: const BorderRadius.all(Radius.circular(3)),
+        borderRadius: const BorderRadius.all(Radius.circular(kControlRadius)),
         borderSide: BorderSide(color: hampanelAccent, width: 2),
       ),
       errorBorder: OutlineInputBorder(
-        borderRadius: const BorderRadius.all(Radius.circular(3)),
+        borderRadius: const BorderRadius.all(Radius.circular(kControlRadius)),
         borderSide: BorderSide(color: hampanelDanger, width: 2),
       ),
       focusedErrorBorder: OutlineInputBorder(
-        borderRadius: const BorderRadius.all(Radius.circular(3)),
+        borderRadius: const BorderRadius.all(Radius.circular(kControlRadius)),
         borderSide: BorderSide(color: hampanelDanger, width: 2),
       ),
     ),
@@ -254,7 +263,7 @@ ThemeData buildHampanelTheme() {
       contentTextStyle: TextStyle(color: hampanelSurface),
       behavior: SnackBarBehavior.floating,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(3),
+        borderRadius: BorderRadius.circular(kControlRadius),
         side: mangaBorder,
       ),
     ),
@@ -262,7 +271,7 @@ ThemeData buildHampanelTheme() {
       backgroundColor: hampanelSurface,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
-        borderRadius: const BorderRadius.all(Radius.circular(3)),
+        borderRadius: const BorderRadius.all(Radius.circular(kControlRadius)),
         side: mangaBorder,
       ),
       titleTextStyle: TextStyle(
@@ -284,7 +293,7 @@ ThemeData buildHampanelTheme() {
       color: hampanelSurface,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
-        borderRadius: const BorderRadius.all(Radius.circular(3)),
+        borderRadius: const BorderRadius.all(Radius.circular(kControlRadius)),
         side: mangaBorder,
       ),
       textStyle: TextStyle(fontSize: 13, color: hampanelInk),
@@ -292,7 +301,7 @@ ThemeData buildHampanelTheme() {
     tooltipTheme: TooltipThemeData(
       decoration: BoxDecoration(
         color: hampanelInk,
-        borderRadius: const BorderRadius.all(Radius.circular(3)),
+        borderRadius: const BorderRadius.all(Radius.circular(kControlRadius)),
       ),
       textStyle: TextStyle(color: hampanelSurface, fontSize: 11.5),
     ),
@@ -301,7 +310,7 @@ ThemeData buildHampanelTheme() {
       selectedColor: hampanelInk,
       side: mangaBorder,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.all(Radius.circular(3)),
+        borderRadius: BorderRadius.all(Radius.circular(kControlRadius)),
       ),
       labelStyle: TextStyle(
         fontSize: 12,
@@ -336,10 +345,10 @@ ThemeData buildHampanelTheme() {
         disabledBackgroundColor: hampanelSurfaceAlt,
         disabledForegroundColor: hampanelMuted,
         elevation: 0,
-        minimumSize: const Size(0, 42),
+        minimumSize: const Size(0, kControlHeight),
         padding: const EdgeInsets.symmetric(horizontal: 18),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(3),
+          borderRadius: BorderRadius.circular(kControlRadius),
           side: mangaBorder,
         ),
         textStyle: const TextStyle(
@@ -354,10 +363,12 @@ ThemeData buildHampanelTheme() {
       style: OutlinedButton.styleFrom(
         foregroundColor: hampanelInk,
         backgroundColor: hampanelSurface,
-        minimumSize: const Size(0, 42),
+        minimumSize: const Size(0, kControlHeight),
         padding: const EdgeInsets.symmetric(horizontal: 16),
         side: mangaBorder,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(3)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(kControlRadius),
+        ),
         textStyle: const TextStyle(
           fontFamily: _sansFamily,
           fontFamilyFallback: _sansFallback,

@@ -6,6 +6,9 @@ import 'widgets.dart';
 const double kCompactBreakpoint = 720;
 const double kDesktopBreakpoint = 1080;
 
+/// Minimum available page width for a desktop section rail (after shell insets).
+const double kSectionRailBreakpoint = 760;
+
 /// One horizontal page padding for headers, lists and cards.
 ///
 /// SSH/files/firewall use 12 on phones and 24 elsewhere; every page should use
@@ -228,11 +231,7 @@ class MetricCard extends StatelessWidget {
                     ),
                   ),
                   if (icon != null)
-                    Icon(
-                      icon,
-                      size: 15,
-                      color: accent ?? hampanelMuted,
-                    ),
+                    Icon(icon, size: 15, color: accent ?? hampanelMuted),
                 ],
               ),
               const SizedBox(height: 7),
@@ -289,8 +288,7 @@ class MetricGrid extends StatelessWidget {
           spacing: spacing,
           runSpacing: spacing,
           children: [
-            for (final metric in metrics)
-              SizedBox(width: width, child: metric),
+            for (final metric in metrics) SizedBox(width: width, child: metric),
           ],
         );
       },
@@ -330,10 +328,7 @@ class SectionScaffold extends StatelessWidget {
           subtitle: subtitle,
           actions: [
             if (onRefresh != null)
-              PageRefreshButton(
-                onPressed: onRefresh,
-                refreshing: refreshing,
-              ),
+              PageRefreshButton(onPressed: onRefresh, refreshing: refreshing),
             if (!compact) ...headerActions,
           ],
         ),

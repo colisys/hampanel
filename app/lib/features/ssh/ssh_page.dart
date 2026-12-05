@@ -483,11 +483,23 @@ class _SshPageState extends State<SshPage> {
   @override
   Widget build(BuildContext context) {
     final status = _status;
-    final compact = MediaQuery.sizeOf(context).width < 720;
-    return Column(
+    return LayoutBuilder(
+      builder: (context, constraints) => _buildLayout(
+        status,
+        compact: constraints.maxWidth < kSectionRailBreakpoint,
+      ),
+    );
+  }
+
+  static const _sections = ['概览', '密钥', '日志'];
+
+  Widget _buildLayout(SshStatus? status, {required bool compact}) {
+    final content = Column(
       children: [
         PageHeader(
-          title: 'SSH 管理',
+          title: compact || status?.available != true
+              ? 'SSH 管理'
+              : _sections[_section],
           actions: [
             IconButton(
               tooltip: 'SSH 蜜罐管理',
@@ -520,7 +532,7 @@ class _SshPageState extends State<SshPage> {
                     child: const Text('重新检测'),
                   ),
                 )
-              : _content(status),
+              : _content(status, compact: compact),
         ),
         if (compact)
           Container(
@@ -533,7 +545,7 @@ class _SshPageState extends State<SshPage> {
               child: Row(
                 children: [
                   SubNavMenu(
-                    items: const ['概览', '密钥', '日志'],
+                    items: _sections,
                     index: _section,
                     onChanged: (index) => setState(() => _section = index),
                   ),
@@ -548,9 +560,21 @@ class _SshPageState extends State<SshPage> {
           ),
       ],
     );
+    if (compact || status?.available != true) return content;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SubNav(
+          items: _sections,
+          index: _section,
+          onChanged: (index) => setState(() => _section = index),
+        ),
+        Expanded(child: content),
+      ],
+    );
   }
 
-  Widget _content(SshStatus status) {
+  Widget _content(SshStatus status, {required bool compact}) {
     final overview = <Widget>[
       PanelCard(
         title: '运行状态',
@@ -765,30 +789,10 @@ class _SshPageState extends State<SshPage> {
       ),
     ];
     final pages = [overview, keys, logs];
-    final compact = MediaQuery.sizeOf(context).width < 720;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (!compact) ...[
-          SubNav(
-            items: const ['概览', '密钥', '日志'],
-            index: _section,
-            onChanged: (index) => setState(() => _section = index),
-          ),
-          const VerticalDivider(width: 1),
-        ],
-        Expanded(
-          child: ListView(
-            padding: EdgeInsets.fromLTRB(
-              compact ? 12 : 24,
-              4,
-              compact ? 12 : 24,
-              24,
-            ),
-            children: pages[_section],
-          ),
-        ),
-      ],
+    return ListView(
+      key: PageStorageKey('ssh-section-$_section'),
+      padding: EdgeInsets.fromLTRB(compact ? 12 : 24, 4, compact ? 12 : 24, 24),
+      children: pages[_section],
     );
   }
 

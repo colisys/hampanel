@@ -254,11 +254,7 @@ class _HoneypotPageState extends State<HoneypotPage> {
                         '下列为宿主参考配置；软件模拟使用虚拟 CPU，最多 2 核 / 1024 MB。'
                         '但所有设备均由 QEMU 模拟：没有磁盘或网卡透传，'
                         '网络为隔离的用户态网络，无法访问宿主所在局域网。',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: hampanelMuted,
-                          height: 1.6,
-                        ),
+                        style: supportingTextStyle,
                       ),
                       const SizedBox(height: 10),
                       _row('CPU', '${profile['cpu_model'] ?? '—'}'),
@@ -274,35 +270,58 @@ class _HoneypotPageState extends State<HoneypotPage> {
                 const SizedBox(height: 12),
                 PanelCard(
                   title: '运行控制',
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
+                  child: FormRow(
                     children: [
-                      DropdownButton<String>(
-                        value: _mode,
-                        items: const [
-                          DropdownMenuItem(value: 'web', child: Text('Web 蜜罐')),
-                          DropdownMenuItem(value: 'ssh', child: Text('SSH 蜜罐')),
-                        ],
-                        onChanged: _busy
-                            ? null
-                            : (value) => setState(() => _mode = value ?? 'web'),
+                      SizedBox(
+                        height: kTouchControlHeight,
+                        child: DropdownButtonFormField<String>(
+                          initialValue: _mode,
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            contentPadding: EdgeInsets.symmetric(
+                              horizontal: 12,
+                            ),
+                          ),
+                          items: const [
+                            DropdownMenuItem(
+                              value: 'web',
+                              child: Text('Web 蜜罐'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'ssh',
+                              child: Text('SSH 蜜罐'),
+                            ),
+                          ],
+                          onChanged: _busy
+                              ? null
+                              : (value) =>
+                                    setState(() => _mode = value ?? 'web'),
+                        ),
                       ),
-                      OutlinedButton.icon(
-                        onPressed: _busy || !qemu
-                            ? null
-                            : () => _submit(
-                                'security.honeypot.build',
-                                params: {'mode': _mode},
-                                title: '构建 guest 镜像',
-                              ),
-                        icon: const Icon(Icons.download_outlined, size: 16),
-                        label: Text(imageReady ? '重新构建镜像' : '构建镜像'),
+                      SizedBox(
+                        height: kTouchControlHeight,
+                        child: OutlinedButton.icon(
+                          onPressed: _busy || !qemu
+                              ? null
+                              : () => _submit(
+                                  'security.honeypot.build',
+                                  params: {'mode': _mode},
+                                  title: '构建 guest 镜像',
+                                ),
+                          icon: const Icon(Icons.download_outlined, size: 16),
+                          label: Text(imageReady ? '重新构建镜像' : '构建镜像'),
+                        ),
                       ),
-                      FilledButton.icon(
-                        onPressed: _busy || !ready ? null : _start,
-                        icon: const Icon(Icons.play_circle_outlined, size: 16),
-                        label: const Text('启动蜜罐'),
+                      SizedBox(
+                        height: kTouchControlHeight,
+                        child: FilledButton.icon(
+                          onPressed: _busy || !ready ? null : _start,
+                          icon: const Icon(
+                            Icons.play_circle_outlined,
+                            size: 16,
+                          ),
+                          label: const Text('启动蜜罐'),
+                        ),
                       ),
                     ],
                   ),

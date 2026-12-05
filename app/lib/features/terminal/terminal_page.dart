@@ -589,7 +589,7 @@ class _TerminalPageState extends State<TerminalPage> {
                       ? const EmptyState(
                           icon: Icons.terminal_outlined,
                           title: '没有会话',
-                          message: '点击右上角新建一个终端会话。',
+                          message: '点击「新建」打开终端会话。',
                         )
                       : ClipRRect(
                           borderRadius: BorderRadius.circular(3),
@@ -629,100 +629,99 @@ class _TerminalPageState extends State<TerminalPage> {
         if (compact) ...[
           // Only while the soft keyboard is up; it floats right above the keys.
           if (keyboardOpen) _shortcutBar(session),
-          _quickActionBar(session),
-          ActionDock(
-            actions: [
-              ActionDockItem(
-                icon: Icons.forum_outlined,
-                label: '会话',
-                onPressed: _openSessionPicker,
-              ),
-              ActionDockItem(
-                icon: Icons.add_comment_outlined,
-                label: '新建',
-                onPressed: _addSession,
-              ),
-              ActionDockItem(
-                icon: Icons.tune_outlined,
-                label: '外观',
-                onPressed: _openStyleSettings,
-              ),
-              ActionDockItem(
-                icon: Icons.keyboard_outlined,
-                label: '键盘',
-                onPressed: session == null
-                    ? null
-                    : () {
-                        if (session.focus.hasFocus) {
-                          session.focus.unfocus();
-                        } else {
-                          session.focus.requestFocus();
-                        }
-                      },
-              ),
-            ],
-          ),
+          _actionDock(session),
         ],
       ],
     );
   }
 
-  /// Secondary terminal actions, kept directly above the bottom action dock so
-  /// the terminal view keeps the available height.
-  Widget _quickActionBar(_TerminalSession? session) {
-    return Container(
+  Widget _actionDock(_TerminalSession? session) {
+    return DecoratedBox(
       decoration: BoxDecoration(
         color: hampanelSurface,
         border: Border(top: BorderSide(color: hampanelBorder)),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      child: Row(
-        children: [
-          _quickAction(
-            icon: Icons.content_copy_outlined,
-            label: '复制',
-            onPressed: session == null ? null : _copy,
-          ),
-          _quickAction(
-            icon: Icons.content_paste_outlined,
-            label: '粘贴',
-            onPressed: session == null ? null : _paste,
-          ),
-          _quickAction(
-            icon: Icons.clear_all,
-            label: '清屏',
-            onPressed: session == null
-                ? null
-                : () => session.terminal.eraseDisplay(),
-          ),
-          _quickAction(
-            icon: Icons.refresh,
-            label: '重连',
-            onPressed: session == null ? null : () => _connect(session),
-          ),
-        ],
+      child: SafeArea(
+        top: false,
+        child: Row(
+          children: [
+            _dockAction(Icons.forum_outlined, '会话', _openSessionPicker),
+            _dockAction(Icons.add_comment_outlined, '新建', _addSession),
+            _dockAction(Icons.tune_outlined, '外观', _openStyleSettings),
+            _dockAction(
+              Icons.keyboard_outlined,
+              '键盘',
+              session == null
+                  ? null
+                  : () {
+                      if (session.focus.hasFocus) {
+                        session.focus.unfocus();
+                      } else {
+                        session.focus.requestFocus();
+                      }
+                    },
+            ),
+            Expanded(
+              child: PopupMenuButton<VoidCallback>(
+                tooltip: '更多终端操作',
+                onSelected: (action) => action(),
+                itemBuilder: (context) => [
+                  PopupMenuItem(
+                    value: _copy,
+                    enabled: session != null,
+                    child: const Text('复制'),
+                  ),
+                  PopupMenuItem(
+                    value: _paste,
+                    enabled: session != null,
+                    child: const Text('粘贴'),
+                  ),
+                  PopupMenuItem(
+                    value: () => session?.terminal.eraseDisplay(),
+                    enabled: session != null,
+                    child: const Text('清屏'),
+                  ),
+                  PopupMenuItem(
+                    value: () {
+                      if (session != null) _connect(session);
+                    },
+                    enabled: session != null,
+                    child: const Text('重连'),
+                  ),
+                ],
+                child: _dockIcon(Icons.more_horiz, '更多'),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _quickAction({
-    required IconData icon,
-    required String label,
-    required VoidCallback? onPressed,
-  }) {
+  Widget _dockAction(IconData icon, String label, VoidCallback? onPressed) {
     return Expanded(
-      child: TextButton.icon(
-        onPressed: onPressed,
-        icon: Icon(icon, size: 16),
-        label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-        style: TextButton.styleFrom(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          minimumSize: const Size(0, 34),
-          visualDensity: VisualDensity.compact,
-          textStyle: const TextStyle(
-            fontSize: 11.5,
-            fontWeight: FontWeight.w600,
-          ),
+      child: InkWell(
+        onTap: onPressed,
+        child: Opacity(
+          opacity: onPressed == null ? 0.35 : 1,
+          child: _dockIcon(icon, label),
+        ),
+      ),
+    );
+  }
+
+  Widget _dockIcon(IconData icon, String label) {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 20),
+            Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ],
         ),
       ),
     );

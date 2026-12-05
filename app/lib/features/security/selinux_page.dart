@@ -31,6 +31,7 @@ class _SelinuxPageState extends State<SelinuxPage>
   bool _busy = false;
   String? _error;
   String _filter = '';
+  final _filterController = TextEditingController();
 
   ApiClient get _api => PanelScope.of(context).api;
 
@@ -43,6 +44,7 @@ class _SelinuxPageState extends State<SelinuxPage>
   @override
   void dispose() {
     _tabs.dispose();
+    _filterController.dispose();
     super.dispose();
   }
 
@@ -328,43 +330,20 @@ class _SelinuxPageState extends State<SelinuxPage>
               child: ErrorBanner(message: _error!, onRetry: _load),
             )
           : present
-          ? Column(
-              children: [
-                TabBar(
-                  controller: _tabs,
-                  isScrollable: true,
-                  tabAlignment: TabAlignment.start,
-                  tabs: [
-                    const Tab(text: '概览'),
-                    Tab(text: '布尔开关 (${booleans.length})'),
-                    Tab(text: '文件上下文 (${contexts.length})'),
-                    Tab(text: '端口标签 (${ports.length})'),
-                    Tab(text: '拒绝日志 (${denials.length})'),
-                  ],
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                  child: TextField(
-                    decoration: const InputDecoration(
-                      isDense: true,
-                      prefixIcon: Icon(Icons.search, size: 18),
-                      hintText: '筛选名称、路径或类型',
-                    ),
-                    onChanged: (value) => setState(() => _filter = value),
-                  ),
-                ),
-                Expanded(
-                  child: TabBarView(
-                    controller: _tabs,
-                    children: [
-                      _overview(status, enforcing, tooling, semanage, modules),
-                      _booleansTab(booleans, tooling),
-                      _contextsTab(contexts, semanage),
-                      _portsTab(ports, semanage),
-                      _denialsTab(denials),
-                    ],
-                  ),
-                ),
+          ? _sections(
+              [
+                '概览',
+                '布尔开关 (${booleans.length})',
+                '文件上下文 (${contexts.length})',
+                '端口标签 (${ports.length})',
+                '拒绝日志 (${denials.length})',
+              ],
+              [
+                _overview(status, enforcing, tooling, semanage, modules),
+                _booleansTab(booleans, tooling),
+                _contextsTab(contexts, semanage),
+                _portsTab(ports, semanage),
+                _denialsTab(denials),
               ],
             )
           : ListView(
@@ -416,6 +395,71 @@ class _SelinuxPageState extends State<SelinuxPage>
                 ),
               ],
             ),
+    );
+  }
+
+  Widget _sections(List<String> labels, List<Widget> pages) {
+    final filter = Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: TextField(
+        controller: _filterController,
+        decoration: const InputDecoration(
+          isDense: true,
+          prefixIcon: Icon(Icons.search, size: 18),
+          hintText: '筛选名称、路径或类型',
+        ),
+        onChanged: (value) => setState(() => _filter = value),
+      ),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < kSectionRailBreakpoint) {
+          return Column(
+            children: [
+              TabBar(
+                controller: _tabs,
+                isScrollable: true,
+                tabAlignment: TabAlignment.start,
+                tabs: [for (final label in labels) Tab(text: label)],
+              ),
+              filter,
+              Expanded(
+                child: TabBarView(controller: _tabs, children: pages),
+              ),
+            ],
+          );
+        }
+        return ListenableBuilder(
+          listenable: _tabs,
+          builder: (context, _) {
+            final index = _tabs.index;
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SubNav(
+                  items: labels,
+                  index: index,
+                  onChanged: (value) => _tabs.index = value,
+                ),
+                Expanded(
+                  child: Column(
+                    children: [
+                      PageHeader(title: labels[index]),
+                      if (index >= 1 && index <= 3) filter,
+                      Expanded(
+                        child: KeyedSubtree(
+                          key: PageStorageKey('selinux-section-$index'),
+                          child: pages[index],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
     );
   }
 

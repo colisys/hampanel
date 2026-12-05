@@ -25,7 +25,7 @@ class SoftwarePage extends StatefulWidget {
 }
 
 class _SoftwarePageState extends State<SoftwarePage>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   final _maxretryController = TextEditingController(text: '5');
   final _bantimeController = TextEditingController(text: '3600');
   final _findtimeController = TextEditingController(text: '600');
@@ -72,7 +72,14 @@ class _SoftwarePageState extends State<SoftwarePage>
       final previousTabs = _tabs;
       final nextTabs = items.isEmpty
           ? null
-          : TabController(length: items.length, vsync: this);
+          : TabController(
+              length: items.length,
+              initialIndex: (previousTabs?.index ?? 0).clamp(
+                0,
+                items.length - 1,
+              ),
+              vsync: this,
+            );
       setState(() {
         _tabs = nextTabs;
         _items = items;
@@ -392,7 +399,52 @@ class _SoftwarePageState extends State<SoftwarePage>
 
   @override
   Widget build(BuildContext context) {
-    final tabs = _tabs;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final tabs = _tabs;
+        if (constraints.maxWidth < kSectionRailBreakpoint ||
+            _loading ||
+            _error != null ||
+            tabs == null) {
+          return _compact(tabs);
+        }
+        return ListenableBuilder(
+          listenable: tabs,
+          builder: (context, _) {
+            final item = _items[tabs.index];
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SubNav(
+                  items: [for (final item in _items) item.name],
+                  index: tabs.index,
+                  onChanged: (index) => tabs.index = index,
+                ),
+                Expanded(
+                  child: Column(
+                    children: [
+                      PageHeader(
+                        title: item.name,
+                        actions: [PageRefreshButton(onPressed: _load)],
+                      ),
+                      Expanded(
+                        child: KeyedSubtree(
+                          key: ValueKey(item.id),
+                          child: _softwareTab(item),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _compact(TabController? tabs) {
     return Column(
       children: [
         PageHeader(
@@ -631,17 +683,17 @@ class _SoftwarePageState extends State<SoftwarePage>
       icon: const Icon(Icons.block, size: 15),
       label: const Text('封禁 IP'),
     );
-    final name = Wrap(
-      spacing: 8,
-      runSpacing: 4,
-      crossAxisAlignment: WrapCrossAlignment.center,
+    final name = Row(
       children: [
         Icon(Icons.gavel_outlined, size: 17, color: hampanelAccent),
-        Text(
-          jail.name,
-          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            jail.name,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          ),
         ),
-        if (!wide) ban,
       ],
     );
     return Container(
@@ -654,17 +706,9 @@ class _SoftwarePageState extends State<SoftwarePage>
       child: wide
           ? Row(
               children: [
-                Icon(Icons.gavel_outlined, size: 17, color: hampanelAccent),
-                const SizedBox(width: 8),
-                Text(
-                  jail.name,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const Spacer(),
-                if (all != null) ...[all, const SizedBox(width: 6)],
+                Expanded(child: name),
+                const SizedBox(width: 16),
+                if (all != null) ...[all, const SizedBox(width: 8)],
                 ban,
               ],
             )
@@ -672,10 +716,8 @@ class _SoftwarePageState extends State<SoftwarePage>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 name,
-                if (all != null) ...[
-                  const SizedBox(height: 6),
-                  Align(alignment: Alignment.centerLeft, child: all),
-                ],
+                const SizedBox(height: 8),
+                Wrap(spacing: 8, runSpacing: 8, children: [?all, ban]),
               ],
             ),
     );

@@ -109,6 +109,11 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      expect(find.byTooltip('刷新'), findsOneWidget);
+      expect(
+        tester.getCenter(find.byTooltip('刷新')).dy,
+        tester.getCenter(find.byType(TextField)).dy,
+      );
       await tester.tap(find.byType(Checkbox).first);
       await tester.pumpAndSettle();
       expect(find.text('已选择 1 项'), findsOneWidget);
@@ -125,16 +130,22 @@ void main() {
           ),
         );
       }
-      await tester.tap(find.text('反选'));
-      await tester.pumpAndSettle();
+      Future<void> choose(String action) async {
+        if (width >= 720) {
+          await tester.tap(find.byType(MenuAnchor));
+          await tester.pumpAndSettle();
+        }
+        await tester.tap(find.text(action));
+        await tester.pumpAndSettle();
+      }
+
+      await choose('反选');
       expect(
         tester.widget<Checkbox>(find.byType(Checkbox).first).value,
         isFalse,
       );
-      await tester.tap(find.text('清空'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('全选'));
-      await tester.pumpAndSettle();
+      await choose('清空');
+      await choose('全选');
       expect(find.text('已选择 2 项'), findsOneWidget);
       await tester.tap(find.text('移入回收站'));
       await tester.pumpAndSettle();
@@ -147,7 +158,7 @@ void main() {
       await tester.tap(find.text('folder'));
       await tester.pumpAndSettle();
       expect(find.text('child.txt'), findsOneWidget);
-      expect(find.text('已选择 0 项'), findsOneWidget);
+      expect(find.text(width < 720 ? '已选择 0 项' : '选择'), findsOneWidget);
     });
   }
 }

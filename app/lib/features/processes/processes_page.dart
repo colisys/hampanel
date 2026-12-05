@@ -178,6 +178,8 @@ class _ProcessesPageState extends State<ProcessesPage> {
                         child: SingleChildScrollView(
                           child: DataTable(
                             headingRowHeight: 38,
+                            columnSpacing: 16,
+                            horizontalMargin: 12,
                             dataRowMinHeight: 34,
                             dataRowMaxHeight: 44,
                             columns: const [
@@ -186,8 +188,15 @@ class _ProcessesPageState extends State<ProcessesPage> {
                               DataColumn(label: Text('名称')),
                               DataColumn(label: Text('状态')),
                               DataColumn(label: Text('内存')),
-                              DataColumn(label: Text('CPU 时间')),
-                              DataColumn(label: Text('命令')),
+                              DataColumn(
+                                label: Text('CPU 时间'),
+                                columnWidth: IntrinsicColumnWidth(),
+                                numeric: true,
+                              ),
+                              DataColumn(
+                                label: Text('命令'),
+                                columnWidth: FlexColumnWidth(),
+                              ),
                               DataColumn(label: Text('操作')),
                             ],
                             rows: [
@@ -241,7 +250,22 @@ class _ProcessesPageState extends State<ProcessesPage> {
                                         ),
                                       ),
                                     ),
-                                    DataCell(_processMenu(process)),
+                                    DataCell(
+                                      Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          TextButton(
+                                            onPressed: () =>
+                                                _showDetail(process),
+                                            child: const Text('查看详情'),
+                                          ),
+                                          _processMenu(
+                                            process,
+                                            includeDetail: false,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
                                   ],
                                 ),
                             ],
@@ -311,10 +335,7 @@ class _ProcessesPageState extends State<ProcessesPage> {
                 ),
                 if (childrenChip != null) ...[
                   const SizedBox(height: 6),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: childrenChip,
-                  ),
+                  Align(alignment: Alignment.centerLeft, child: childrenChip),
                 ],
               ],
             )
@@ -339,7 +360,7 @@ class _ProcessesPageState extends State<ProcessesPage> {
     );
   }
 
-  Widget _processMenu(ProcessInfo process) {
+  Widget _processMenu(ProcessInfo process, {bool includeDetail = true}) {
     if (_busyPid == process.pid) {
       return const SizedBox(
         width: 18,
@@ -363,7 +384,8 @@ class _ProcessesPageState extends State<ProcessesPage> {
         }
       },
       itemBuilder: (context) => [
-        const PopupMenuItem(value: 'detail', child: Text('详情')),
+        if (includeDetail)
+          const PopupMenuItem(value: 'detail', child: Text('查看详情')),
         if (process.ppid > 0)
           PopupMenuItem(
             value: 'parent',
@@ -598,10 +620,7 @@ class _ProcessDetailPageState extends State<ProcessDetailPage>
                               '可执行文件',
                               detail.exe.isEmpty ? '-' : detail.exe,
                             ),
-                            _row(
-                              '工作目录',
-                              detail.cwd.isEmpty ? '-' : detail.cwd,
-                            ),
+                            _row('工作目录', detail.cwd.isEmpty ? '-' : detail.cwd),
                             _row('命令行', detail.command),
                           ],
                         ),

@@ -428,19 +428,57 @@ class _DatabasesPageState extends State<DatabasesPage> {
     ),
   );
 
-  Widget _withEngineNav(Widget list) {
+  @override
+  Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final narrow = constraints.maxWidth < 760;
-        if (narrow) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(child: list),
-              _mobileEngineBar(),
-            ],
-          );
-        }
+        final narrow = constraints.maxWidth < kSectionRailBreakpoint;
+        final listing = instance == null;
+        final desktopList = listing && !narrow;
+        final content = Column(
+          children: [
+            PageHeader(
+              title: desktopList && _engineFilter.isNotEmpty
+                  ? _engineLabels[_engineIndex]
+                  : database ?? instance?['name'] ?? '数据库',
+              subtitle: database != null
+                  ? '${instance!['name']} / $database'
+                  : listing
+                  ? (_engineFilter == 'GraphQL' && desktopList ? null : '数据库实例')
+                  : isRedis
+                  ? 'Redis 命令行'
+                  : '数据库与实例账号',
+              actions: [
+                if (!listing)
+                  IconButton(
+                    tooltip: '返回上一级',
+                    icon: const Icon(Icons.arrow_back),
+                    onPressed: busy
+                        ? null
+                        : () => navigate(database == null ? null : instance),
+                  ),
+                if (desktopList && _engineFilter != 'GraphQL') ...[
+                  FilledButton.icon(
+                    onPressed: busy ? null : () => run(() => registration()),
+                    icon: const Icon(Icons.add, size: 16),
+                    label: const Text('登记实例'),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                if (!isRedis && _engineFilter != 'GraphQL')
+                  PageRefreshButton(onPressed: busy ? null : refresh),
+              ],
+            ),
+            if (busy) const LinearProgressIndicator(),
+            Expanded(
+              child: isRedis
+                  ? TerminalPage(redisId: instance!['id'].toString())
+                  : _dataList(),
+            ),
+            if (listing && narrow) _mobileEngineBar(),
+          ],
+        );
+        if (!desktopList) return content;
         return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -449,59 +487,12 @@ class _DatabasesPageState extends State<DatabasesPage> {
               index: _engineIndex,
               onChanged: _selectEngine,
             ),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (_engineFilter != 'GraphQL')
-                    Align(
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: action('登记实例', () => registration()),
-                    ),
-                  Expanded(child: list),
-                ],
-              ),
-            ),
+            Expanded(child: content),
           ],
         );
       },
     );
   }
-
-  @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      PageHeader(
-        title: database ?? instance?['name'] ?? '数据库',
-        subtitle: database != null
-            ? '${instance!['name']} / $database'
-            : instance == null
-            ? '数据库实例'
-            : isRedis
-            ? 'Redis 命令行'
-            : '数据库与实例账号',
-        actions: [
-          if (instance != null)
-            IconButton(
-              tooltip: '返回上一级',
-              icon: const Icon(Icons.arrow_back),
-              onPressed: busy
-                  ? null
-                  : () => navigate(database == null ? null : instance),
-            ),
-          if (!isRedis && _engineFilter != 'GraphQL')
-            PageRefreshButton(onPressed: busy ? null : refresh),
-        ],
-      ),
-      if (busy) const LinearProgressIndicator(),
-      if (isRedis)
-        Expanded(child: TerminalPage(redisId: instance!['id'].toString()))
-      else
-        Expanded(
-          child: instance == null ? _withEngineNav(_dataList()) : _dataList(),
-        ),
-    ],
-  );
 
   Widget _dataList() => FutureBuilder<_Json>(
     future: request,

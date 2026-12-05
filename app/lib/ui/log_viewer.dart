@@ -175,9 +175,8 @@ class _LogViewerState extends State<LogViewer> {
   void _copyVisible() {
     final text = _visible.map((line) => line.raw).join('\n');
     Clipboard.setData(ClipboardData(text: text));
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('已复制 ${_visible.length} 行日志')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('已复制 ${_visible.length} 行日志')));
   }
 
   Color _severityColor(LogSeverity severity) {
@@ -210,9 +209,7 @@ class _LogViewerState extends State<LogViewer> {
       ),
       backgroundColor: hampanelSurface,
       selectedColor: color.withValues(alpha: 0.14),
-      side: BorderSide(
-        color: selected ? color : hampanelBorder,
-      ),
+      side: BorderSide(color: selected ? color : hampanelBorder),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(3)),
       onSelected: (value) {
         final next = {..._activeFilter.severities};
@@ -229,17 +226,26 @@ class _LogViewerState extends State<LogViewer> {
   Widget _searchField(double height) {
     return SizedBox(
       height: height,
-      child: TextField(
-        controller: _queryController,
-        onChanged: _activeFilter.setQuery,
-        style: const TextStyle(fontSize: 12),
-        textAlignVertical: TextAlignVertical.center,
-        decoration: const InputDecoration(
-          isDense: true,
-          contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          prefixIcon: Icon(Icons.search, size: 18),
-          labelText: '筛选内容',
-          border: OutlineInputBorder(),
+      child: Semantics(
+        label: '筛选内容',
+        child: TextField(
+          controller: _queryController,
+          onChanged: _activeFilter.setQuery,
+          style: const TextStyle(fontSize: 12),
+          textAlignVertical: TextAlignVertical.center,
+          decoration: InputDecoration(
+            isDense: true,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 10,
+              vertical: 8,
+            ),
+            prefixIcon: const Icon(Icons.search, size: 18),
+            prefixIconConstraints: BoxConstraints(
+              minWidth: 40,
+              minHeight: height,
+            ),
+            hintText: '筛选内容',
+          ),
         ),
       ),
     );
@@ -264,7 +270,8 @@ class _LogViewerState extends State<LogViewer> {
         LayoutBuilder(
           builder: (context, constraints) {
             final textHeight = MediaQuery.textScalerOf(context).scale(14);
-            final height = 48.0 + (textHeight > 14 ? textHeight - 14 : 0);
+            final height =
+                kTouchControlHeight + (textHeight > 14 ? textHeight - 14 : 0);
             final inlineWidth = 360 * (textHeight > 14 ? textHeight / 14 : 1);
             final copy = IconButton(
               tooltip: '复制当前筛选结果',
@@ -357,10 +364,7 @@ class _LogViewerState extends State<LogViewer> {
               widget.path!,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: monospace.copyWith(
-                fontSize: 10.5,
-                color: hampanelMuted,
-              ),
+              style: monospace.copyWith(fontSize: 10.5, color: hampanelMuted),
             ),
           ),
         const SizedBox(height: 8),
@@ -426,15 +430,9 @@ class _LogLineRow extends StatelessWidget {
       child: SelectableText.rich(
         TextSpan(
           children: [
-            TextSpan(
-              text: '${number.toString().padLeft(4)} ',
-              style: muted,
-            ),
+            TextSpan(text: '${number.toString().padLeft(4)} ', style: muted),
             if (timestamp.isNotEmpty)
-              TextSpan(
-                text: '$timestamp ',
-                style: muted,
-              ),
+              TextSpan(text: '$timestamp ', style: muted),
             TextSpan(
               text: '${_severityMark(line.severity)} ',
               style: base.copyWith(color: color, fontWeight: FontWeight.w700),
