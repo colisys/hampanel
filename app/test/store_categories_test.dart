@@ -145,7 +145,9 @@ void main() {
     expect(find.text('EMQX'), findsOneWidget);
     expect(find.text('Caddy'), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(ChoiceChip, '消息队列'));
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('消息队列').last);
     await tester.pumpAndSettle();
     expect(find.text('EMQX'), findsOneWidget);
     expect(find.text('Caddy'), findsNothing);
@@ -156,6 +158,25 @@ void main() {
     await tester.tap(find.text('没有匹配的应用，清除筛选'));
     await tester.pumpAndSettle();
     expect(find.text('Caddy'), findsOneWidget);
-    expect(find.widgetWithText(ChoiceChip, '全部'), findsOneWidget);
+    expect(find.text('全部'), findsOneWidget);
+  });
+
+  testWidgets('category dropdown keeps the refresh action on phone widths', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PanelScope(
+          session: _Session(_StoreApi()),
+          child: const Scaffold(body: DockerAppsTab()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('类别'), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, '刷新状态'), findsOneWidget);
   });
 }

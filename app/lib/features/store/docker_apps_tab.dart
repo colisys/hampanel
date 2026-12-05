@@ -268,31 +268,44 @@ class _DockerAppsTabState extends State<DockerAppsTab> {
                         onChanged: (value) => setState(() => _query = value),
                       ),
                       const SizedBox(height: 12),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: OutlinedButton.icon(
-                          onPressed: _load,
-                          icon: const Icon(Icons.refresh, size: 16),
-                          label: const Text('刷新状态'),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
+                      Row(
                         children: [
-                          ChoiceChip(
-                            label: const Text('全部'),
-                            selected: _category == null,
-                            onSelected: (_) => setState(() => _category = null),
-                          ),
-                          for (final category in categories)
-                            ChoiceChip(
-                              label: Text(category),
-                              selected: _category == category,
-                              onSelected: (_) =>
-                                  setState(() => _category = category),
+                          Expanded(
+                            child: DropdownButtonFormField<String>(
+                              key: ValueKey(_category),
+                              initialValue: _category ?? '',
+                              isExpanded: true,
+                              decoration: const InputDecoration(
+                                labelText: '类别',
+                                isDense: true,
+                              ),
+                              items: [
+                                const DropdownMenuItem(
+                                  value: '',
+                                  child: Text('全部'),
+                                ),
+                                for (final category in categories)
+                                  DropdownMenuItem(
+                                    value: category,
+                                    child: Text(
+                                      category,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                              ],
+                              onChanged: (value) => setState(
+                                () => _category = value == null || value.isEmpty
+                                    ? null
+                                    : value,
+                              ),
                             ),
+                          ),
+                          const SizedBox(width: 12),
+                          OutlinedButton.icon(
+                            onPressed: _load,
+                            icon: const Icon(Icons.refresh, size: 16),
+                            label: const Text('刷新状态'),
+                          ),
                         ],
                       ),
                     ],
