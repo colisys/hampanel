@@ -22,6 +22,7 @@ pub const Options = struct {
     environ_map: ?*const std.process.Environ.Map = null,
     stdin: ?[]const u8 = null,
     max_output: usize = 1024 * 1024,
+    cwd: ?[]const u8 = null,
 };
 
 pub fn run(allocator: std.mem.Allocator, argv: []const []const u8, max_output: usize) RunError!Result {
@@ -115,6 +116,7 @@ pub fn runWith(allocator: std.mem.Allocator, argv: []const []const u8, options: 
     var child = std.process.spawn(io, .{
         .argv = command,
         .environ_map = options.environ_map,
+        .cwd = if (options.cwd) |dir| .{ .path = dir } else .inherit,
         .stdin = if (options.stdin != null) .pipe else .ignore,
         .stdout = .pipe,
         .stderr = .pipe,

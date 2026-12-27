@@ -20,12 +20,46 @@ pub const WriteFile = struct {
     mode: u32 = 0o644,
 };
 
+pub const Protocol = enum {
+    tcp,
+    udp,
+
+    pub fn name(self: Protocol) []const u8 {
+        return switch (self) {
+            .tcp => "tcp",
+            .udp => "udp",
+        };
+    }
+
+    pub fn parse(raw: []const u8) ?Protocol {
+        if (std.ascii.eqlIgnoreCase(raw, "tcp")) return .tcp;
+        if (std.ascii.eqlIgnoreCase(raw, "udp")) return .udp;
+        return null;
+    }
+};
+
+/// Runs an executable in the app directory during installation (`argv` is
+/// passed directly, never through a shell; entries are rendered as templates).
+pub const Run = struct {
+    argv: []const []const u8,
+    dir: ?[]const u8 = null,
+};
+
 /// Declarative preparation steps run in the app directory before Compose
 /// starts. Paths stay relative to that directory so uninstall can remove
 /// everything by deleting the managed tree.
 pub const Step = union(enum) {
     mkdir: []const u8,
     write_file: WriteFile,
+    run: Run,
+};
+
+/// Extra firewall ports for templates whose service is not published through
+/// Compose `ports:` (for example containers using host networking). `port`
+/// may contain `{{param}}` placeholders; numeric values must be 1..65535.
+pub const FirewallPort = struct {
+    port: []const u8,
+    protocol: Protocol = .tcp,
 };
 
 pub const App = struct {
@@ -37,6 +71,7 @@ pub const App = struct {
     compose: []const u8,
     params: []const Param,
     steps: []const Step = &.{},
+    firewall_ports: []const FirewallPort = &.{},
 };
 
 pub fn isSafeRelativePath(path: []const u8) bool {
@@ -344,6 +379,7 @@ pub const apps = [_]App{
     .{
         .slug = "easytier", .name = "EasyTier", .description = "组网节点；使用宿主网络、TUN 和 NET_ADMIN，可能改变宿主机路由。", .category = "网络", .icon = "web", .compose = @embedFile("catalog/easytier.yml"),
         .params = &.{ .{ .key = "network_name", .label = "网络名称", .default = "hampanel" }, .{ .key = "network_secret", .label = "网络密钥", .kind = .password, .secret = true }, .{ .key = "peer_host", .label = "对等节点主机", .default = "example.com" }, .{ .key = "peer_port", .label = "对等节点端口", .kind = .port, .default = "11010" } },
+        .firewall_ports = &.{ .{ .port = "11010", .protocol = .tcp }, .{ .port = "11010", .protocol = .udp } },
     },
     .{
         .slug = "act-runner", .name = "Act Runner", .description = "Gitea Actions 运行器；挂载容器引擎 socket 等同于授予宿主机控制权限，仅用于可信环境。", .category = "开发", .icon = "git", .compose = @embedFile("catalog/act-runner.yml"),
@@ -404,6 +440,26 @@ test "catalog entries have unique slugs, categories, and declared template param
                     try expectDeclaredPlaceholders(file.path, app.params);
                     try expectDeclaredPlaceholders(file.content, app.params);
                 },
+                .run => |run| {
+                    try std.testing.expect(run.argv.len > 0 and run.argv.len <= 64);
+                    try std.testing.expect(run.argv[0].len > 0);
+                    for (run.argv) |arg| {
+                        try std.testing.expect(std.mem.indexOfAny(u8, arg, "\x00\r\n") == null);
+                        try expectDeclaredPlaceholders(arg, app.params);
+                    }
+                    if (run.dir) |dir| {
+                        try std.testing.expect(isSafeRelativePath(dir));
+                        try expectDeclaredPlaceholders(dir, app.params);
+                    }
+                },
+            }
+        }
+        try std.testing.expect(app.firewall_ports.len <= 64);
+        for (app.firewall_ports) |extra| {
+            try expectDeclaredPlaceholders(extra.port, app.params);
+            if (std.mem.indexOf(u8, extra.port, "{{") == null) {
+                const number = std.fmt.parseInt(u16, extra.port, 10) catch return error.InvalidFirewallPort;
+                try std.testing.expect(number > 0);
             }
         }
     }

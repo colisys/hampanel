@@ -30,14 +30,20 @@
 
 ### 模板步骤与防火墙
 
-- `catalog.zig` 的 `steps` 会在写入 Compose 文件前执行，支持 `mkdir` 与
-  `write_file`（路径相对于应用目录，`mode` 仅允许 `0600`/`0644`）。路径和
-  文件内容同样支持 `{{param}}` 渲染，越出应用目录的路径会被拒绝；卸载时
-  这些文件随应用目录一起删除。
+- `catalog.zig` 的 `steps` 会在写入 Compose 文件前执行，支持 `mkdir`、
+  `write_file`（路径相对于应用目录，`mode` 仅允许 `0600`/`0644`）与 `run`。
+  `run` 通过 argv 直接执行可执行文件（不经过 shell），默认工作目录为应用
+  目录，可选的 `dir` 必须是应用目录内的相对路径；请求、路径、内容与参数
+  都支持 `{{param}}` 渲染，越出应用目录的路径会被拒绝。命令失败时部署会
+  终止并在结果中返回输出；成功输出会附在部署日志开头。这些文件与目录在
+  卸载时随应用目录一起删除。
 - 渲染后的 Compose 模板会被解析，提取其中发布到宿主机的 `ports` 端口
   （支持 TCP/UDP、端口范围与省略协议的写法）。绑定到 `127.0.0.1`/`::1`
   的端口视为仅本机服务，不会自动放行；长语法（`published:`/`target:`）
-  会使部署报错，避免静默漏掉端口。
+  会使部署报错，避免静默漏掉端口。使用宿主网络等没有 `ports:` 映射的
+  应用可在 `catalog.zig` 的 `firewall_ports` 中额外声明端口（`port` 可
+  使用 `{{param}}` 占位符，协议支持 `tcp`/`udp`），与解析结果去重后
+  一并处理。
 - 部署成功后自动在防火墙中放行这些端口：Linux/UFW 规则带
   `comment 'hampanel-app-<slug>'`，Windows 防火墙规则名为
   `Hampanel app <tag> <port>`。如果端口已存在任何显式规则（allow、deny
@@ -58,12 +64,15 @@
 
 1. 在 `daemon/src/store/catalog/` 添加 Compose YAML，使用 `{{param}}` 占位符。
 2. 在 `daemon/src/store/catalog.zig` 的 `apps` 中登记元数据与参数；需要预置
-   文件时在 `steps` 中声明 `mkdir` / `write_file` 步骤。
+   文件或执行准备命令时在 `steps` 中声明 `mkdir` / `write_file` / `run`
+   步骤，host 网络或其他未通过 Compose `ports:` 发布的端口写入
+   `firewall_ports`。
 3. `zig build` 重新编译。
 
 参数模板必须覆盖所有占位符，否则渲染会拒绝部署。构建测试还会检查
-`steps` 路径是否安全、文件内容中的占位符是否已声明，并用默认参数渲染
-全部模板、解析其中的发布端口（不支持解析的端口写法会直接失败）。
+`steps` 路径与参数是否安全、占位符是否已声明、`firewall_ports` 是否为
+合法端口，并用默认参数渲染全部模板、解析其中的发布端口（不支持解析的
+端口写法会直接失败）。
 
 ## 2. Linux 包管理器
 

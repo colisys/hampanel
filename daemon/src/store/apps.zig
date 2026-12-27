@@ -115,6 +115,7 @@ pub fn deploy(
     const wasInstalled = installed(allocator, data_dir, app);
     const rendered = try template.render(allocator, app.compose, app.params, &values);
     const path = try composePath(allocator, data_dir, app);
+    var prelude: []const u8 = "";
     if (compat.path.dirname(path)) |dir| {
         try compat.cwd().makePath(dir);
         if (std.mem.eql(u8, app.slug, "nginx")) {
@@ -125,10 +126,15 @@ pub fn deploy(
             try snippet.writeAll("include /etc/nginx/hampanel/*.conf;\n");
             try @import("../runtime/site_nginx_container.zig").prepare(allocator, data_dir);
         }
-        runSteps(allocator, dir, app, &values) catch |err| {
+        const steps = runSteps(allocator, dir, app, &values) catch |err| {
             if (!wasInstalled) cleanupComposeFiles(allocator, data_dir, app);
             return err;
         };
+        if (steps.failure) |failure| {
+            if (!wasInstalled) cleanupComposeFiles(allocator, data_dir, app);
+            return .{ .ok = false, .output = failure, .path = path, .params = applied.items };
+        }
+        prelude = steps.output;
     }
 
     var file = try compat.createFileAbsolute(path, .{ .truncate = true, .mode = 0o600 });
@@ -146,6 +152,7 @@ pub fn deploy(
     // running container; otherwise the app would look installed forever.
     var ok = result.ok();
     var output = try composeOutput(allocator, result, try projectName(allocator, app));
+    if (prelude.len > 0) output = try appendNote(allocator, prelude, output);
     if (ok) {
         if (status(allocator, engine, socket, data_dir, app) catch null) |probe| {
             if (!probe.ok or std.mem.indexOf(u8, probe.output, "Up ") == null) {
@@ -162,7 +169,7 @@ pub fn deploy(
         cleanupComposeFiles(allocator, data_dir, app);
     }
     if (ok) {
-        const note = firewall.reconcile(allocator, app.slug, rendered) catch "防火墙：同步失败";
+        const note = firewall.reconcile(allocator, app, &values, rendered) catch "防火墙：同步失败";
         output = try appendNote(allocator, output, note);
     }
 
@@ -174,12 +181,18 @@ pub fn deploy(
     };
 }
 
+const StepLog = struct {
+    failure: ?[]const u8 = null,
+    output: []const u8 = "",
+};
+
 fn runSteps(
     allocator: std.mem.Allocator,
     dir: []const u8,
     app: *const catalog.App,
     values: *const std.StringHashMap([]const u8),
-) !void {
+) !StepLog {
+    var log: []const u8 = "";
     for (app.steps) |step| switch (step) {
         .mkdir => |path_template| {
             const relative = try template.render(allocator, path_template, app.params, values);
@@ -197,12 +210,54 @@ fn runSteps(
             defer file.close();
             try file.writeAll(content);
         },
+        .run => |spec| {
+            var argv = std.array_list.Managed([]const u8).init(allocator);
+            for (spec.argv) |raw_arg| {
+                const arg = try template.render(allocator, raw_arg, app.params, values);
+                if (std.mem.indexOfScalar(u8, arg, 0) != null) return error.InvalidTemplate;
+                try argv.append(arg);
+            }
+            if (argv.items.len == 0 or argv.items.len > 64 or argv.items[0].len == 0) return error.InvalidTemplate;
+            var workdir = dir;
+            if (spec.dir) |raw_dir| {
+                const relative_dir = try template.render(allocator, raw_dir, app.params, values);
+                if (!catalog.isSafeRelativePath(relative_dir)) return error.InvalidTemplate;
+                workdir = try compat.path.join(allocator, &.{ dir, relative_dir });
+                const header = try std.fmt.allocPrint(allocator, "步骤命令工作目录不存在：{s}", .{relative_dir});
+                compat.cwd().access(workdir, .{}) catch return .{ .failure = try appendNote(allocator, header, log) };
+            }
+            const command_line = try std.mem.join(allocator, " ", argv.items);
+            const result = exec.runWith(allocator, argv.items, .{ .max_output = 4 * 1024 * 1024, .cwd = workdir }) catch |err| {
+                const header = try std.fmt.allocPrint(allocator, "步骤命令无法启动：{s}（{s}）", .{ command_line, @errorName(err) });
+                return .{ .failure = try appendNote(allocator, header, log) };
+            };
+            var entry = std.array_list.Managed(u8).init(allocator);
+            try entry.appendSlice("$ ");
+            try entry.appendSlice(command_line);
+            if (result.stdout.len > 0 or result.stderr.len > 0) {
+                try entry.append('\n');
+                try entry.appendSlice(result.stdout);
+                try entry.appendSlice(result.stderr);
+            }
+            log = try appendNote(allocator, log, entry.items);
+            if (!result.ok()) {
+                const header = try std.fmt.allocPrint(allocator, "步骤命令失败（{s}，退出码 {d}）", .{ command_line, result.exit_code });
+                return .{ .failure = try appendNote(allocator, header, log) };
+            }
+        },
     };
+    return .{ .output = log };
+}
+
+test {
+    _ = @import("template.zig");
+    _ = @import("firewall.zig");
 }
 
 fn appendNote(allocator: std.mem.Allocator, output: []const u8, note: []const u8) ![]const u8 {
     if (note.len == 0) return output;
-    return std.mem.concat(allocator, u8, &.{ output, if (output.len > 0) "\n" else "", note });
+    if (output.len == 0) return note;
+    return std.mem.concat(allocator, u8, &.{ output, "\n", note });
 }
 
 const ProjectHealth = struct {
@@ -336,7 +391,9 @@ pub fn upgradeNginx(a: std.mem.Allocator, engine: engine_mod.Engine, socket: []c
     var result = engine_mod.run(a, engine, socket, argv, .{ .max_output = 4 * 1024 * 1024 }) catch return .{ .ok = false, .output = "Compose failed; review compose.yml and compose.pre-upgrade.yml" };
     if (!result.ok()) return .{ .ok = false, .output = textOf(result) };
     _ = @import("../runtime/site_nginx.zig").resolveContainer(a, data_dir, socket) catch return .{ .ok = false, .output = "Updated mounts not verified; review compose.yml and compose.pre-upgrade.yml" };
-    const note = firewall.reconcile(a, app.slug, updated) catch "防火墙：同步失败";
+    var values = std.StringHashMap([]const u8).init(a);
+    try values.put("port", port);
+    const note = firewall.reconcile(a, app, &values, updated) catch "防火墙：同步失败";
     return .{ .ok = true, .output = try appendNote(a, textOf(result), note) };
 }
 
@@ -551,4 +608,86 @@ test "compose output never hides failures for unrelated volumes" {
     );
     defer allocator.free(output);
     try std.testing.expectEqualStrings("Error: no such volume external-data\n", output);
+}
+
+test "steps create files and run commands inside the app directory" {
+    const allocator = std.testing.allocator;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const dir = try tmp.dir.realPathFileAlloc(std.testing.io, ".", allocator);
+    defer allocator.free(dir);
+
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+
+    const params = [_]catalog.Param{.{ .key = "name", .label = "name", .default = "world" }};
+    const argv = [_][]const u8{ "sh", "-c", "pwd -P > cwd.txt && cat hello.txt > ../out.txt" };
+    const steps = [_]catalog.Step{
+        .{ .mkdir = "sub" },
+        .{ .write_file = .{ .path = "sub/hello.txt", .content = "hi {{name}}" } },
+        .{ .run = .{ .argv = &argv, .dir = "sub" } },
+    };
+    const app = catalog.App{
+        .slug = "steps",
+        .name = "Steps",
+        .description = "",
+        .category = "",
+        .icon = "",
+        .compose = "",
+        .params = &params,
+        .steps = &steps,
+    };
+    var values = std.StringHashMap([]const u8).init(a);
+    try values.put("name", "world");
+
+    const result = try runSteps(a, dir, &app, &values);
+    try std.testing.expect(result.failure == null);
+    try std.testing.expect(std.mem.indexOf(u8, result.output, "$ sh -c") != null);
+
+    const out_path = try compat.path.join(allocator, &.{ dir, "out.txt" });
+    defer allocator.free(out_path);
+    const out = try compat.cwd().readFileAlloc(allocator, out_path, 1024);
+    defer allocator.free(out);
+    try std.testing.expectEqualStrings("hi world", out);
+
+    const cwd_path = try compat.path.join(allocator, &.{ dir, "sub", "cwd.txt" });
+    defer allocator.free(cwd_path);
+    const cwd_raw = try compat.cwd().readFileAlloc(allocator, cwd_path, 4096);
+    defer allocator.free(cwd_raw);
+    const expected_cwd = try compat.path.join(allocator, &.{ dir, "sub" });
+    defer allocator.free(expected_cwd);
+    try std.testing.expectEqualStrings(expected_cwd, std.mem.trim(u8, cwd_raw, " \t\r\n"));
+}
+
+test "failing run step reports exit code and captured output" {
+    const allocator = std.testing.allocator;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const dir = try tmp.dir.realPathFileAlloc(std.testing.io, ".", allocator);
+    defer allocator.free(dir);
+
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+
+    const no_params = [_]catalog.Param{};
+    const argv = [_][]const u8{ "sh", "-c", "echo boom >&2; exit 3" };
+    const steps = [_]catalog.Step{.{ .run = .{ .argv = &argv } }};
+    const app = catalog.App{
+        .slug = "steps",
+        .name = "Steps",
+        .description = "",
+        .category = "",
+        .icon = "",
+        .compose = "",
+        .params = &no_params,
+        .steps = &steps,
+    };
+    var values = std.StringHashMap([]const u8).init(a);
+
+    const result = try runSteps(a, dir, &app, &values);
+    const failure = result.failure orelse return error.TestUnexpectedResult;
+    try std.testing.expect(std.mem.indexOf(u8, failure, "退出码 3") != null);
+    try std.testing.expect(std.mem.indexOf(u8, failure, "boom") != null);
 }

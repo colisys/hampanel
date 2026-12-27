@@ -1,23 +1,7 @@
 const std = @import("std");
 const catalog = @import("catalog.zig");
 
-pub const Protocol = enum {
-    tcp,
-    udp,
-
-    pub fn name(self: Protocol) []const u8 {
-        return switch (self) {
-            .tcp => "tcp",
-            .udp => "udp",
-        };
-    }
-
-    pub fn parse(raw: []const u8) ?Protocol {
-        if (std.ascii.eqlIgnoreCase(raw, "tcp")) return .tcp;
-        if (std.ascii.eqlIgnoreCase(raw, "udp")) return .udp;
-        return null;
-    }
-};
+pub const Protocol = catalog.Protocol;
 
 pub const Port = struct {
     number: u16,
@@ -301,6 +285,11 @@ test "every catalog compose template renders and publishes valid ports" {
         }
         const rendered = try render(allocator, app.compose, app.params, &values);
         _ = try parsePublishedPorts(allocator, rendered);
+        for (app.firewall_ports) |extra| {
+            const raw_port = try render(allocator, extra.port, app.params, &values);
+            const number = std.fmt.parseInt(u16, raw_port, 10) catch return error.InvalidPort;
+            if (number == 0) return error.InvalidPort;
+        }
     }
 }
 
