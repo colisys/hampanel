@@ -1,5 +1,6 @@
 const std = @import("std");
 const exec = @import("shared").exec;
+const validate = @import("shared").validate;
 
 pub const Rule = struct {
     id: []const u8,
@@ -89,10 +90,6 @@ pub fn add(
 ) !Outcome {
     var argv = std.array_list.Managed([]const u8).init(allocator);
     try argv.append("ufw");
-    if (comment.len > 0) {
-        try argv.append("comment");
-        try argv.append(comment);
-    }
     try argv.append(action);
 
     if (from.len > 0) {
@@ -111,6 +108,10 @@ pub fn add(
     } else {
         try argv.append(port);
     }
+    if (comment.len > 0) {
+        try argv.append("comment");
+        try argv.append(comment);
+    }
 
     const result = exec.run(allocator, argv.items, 1024 * 1024) catch
         return error.UfwUnavailable;
@@ -125,6 +126,147 @@ pub fn remove(allocator: std.mem.Allocator, id: []const u8) !Outcome {
     const result = exec.run(allocator, &.{ "ufw", "--force", "delete", number_raw }, 1024 * 1024) catch
         return error.UfwUnavailable;
     return .{ .ok = result.ok(), .output = textOf(result) };
+}
+
+/// Adds an inbound allow rule tagged with a comment. An existing rule that
+/// already targets the port is left untouched so the app never widens or
+/// clobbers a restriction the administrator set up by hand.
+pub fn allowTagged(allocator: std.mem.Allocator, port: []const u8, tag: []const u8) !Outcome {
+    if (!validate.isPortSpec(port) or tag.len == 0) return error.InvalidRule;
+    const current = try status(allocator);
+    if (!current.available) return error.UfwUnavailable;
+    if (coversPort(current.rules, port)) return .{ .ok = true, .output = "already allowed" };
+    return add(allocator, "allow", port, "", tag);
+}
+
+/// Removes one tagged allow rule. A missing rule counts as success so
+/// cleanup stays idempotent after manual edits in the firewall page.
+pub fn removeTagged(allocator: std.mem.Allocator, port: []const u8, tag: []const u8) !Outcome {
+    if (!validate.isPortSpec(port)) return error.InvalidRule;
+    var argv = std.array_list.Managed([]const u8).init(allocator);
+    try argv.appendSlice(&.{ "ufw", "--force", "delete", "allow", port });
+    if (tag.len > 0) try argv.appendSlice(&.{ "comment", tag });
+    const result = exec.run(allocator, argv.items, 1024 * 1024) catch return error.UfwUnavailable;
+    const missing = contains(result, "Could not delete non-existent rule");
+    return .{ .ok = result.ok() or missing, .output = textOf(result) };
+}
+
+/// Deletes every rule carrying the app tag, including rules left behind by
+/// an earlier template version. Used when an app is uninstalled.
+pub fn removeTag(allocator: std.mem.Allocator, tag: []const u8) !Outcome {
+    if (tag.len == 0 or tag.len > 128 or std.mem.indexOfScalar(u8, tag, '\'') != null) return error.InvalidRule;
+    const result = exec.run(allocator, &.{ "ufw", "show", "added" }, 1024 * 1024) catch return error.UfwUnavailable;
+    if (!result.ok()) return .{ .ok = false, .output = textOf(result) };
+
+    var ok = true;
+    var output = std.array_list.Managed(u8).init(allocator);
+    var lines = std.mem.splitScalar(u8, result.stdout, '\n');
+    while (lines.next()) |line| {
+        const port = taggedRulePort(line, tag) orelse continue;
+        const outcome = removeTagged(allocator, port, tag) catch |err| {
+            ok = false;
+            try appendLine(&output, @errorName(err));
+            continue;
+        };
+        if (!outcome.ok) ok = false;
+        if (outcome.output.len > 0) try appendLine(&output, outcome.output);
+    }
+    return .{ .ok = ok, .output = try output.toOwnedSlice() };
+}
+
+fn appendLine(list: *std.array_list.Managed(u8), line: []const u8) !void {
+    if (list.items.len > 0) try list.append('\n');
+    try list.appendSlice(line);
+}
+
+fn contains(result: exec.Result, needle: []const u8) bool {
+    return std.mem.indexOf(u8, result.stdout, needle) != null or
+        std.mem.indexOf(u8, result.stderr, needle) != null;
+}
+
+/// `ufw show added` prints one `ufw <action> <port> comment '<tag>'` command
+/// per stored rule. Only short-syntax allow rules created for apps match.
+fn taggedRulePort(line_raw: []const u8, tag: []const u8) ?[]const u8 {
+    const line = std.mem.trim(u8, line_raw, " \t\r");
+    if (!std.mem.startsWith(u8, line, "ufw ")) return null;
+    if (!hasComment(line, tag)) return null;
+    var tokens = std.mem.tokenizeAny(u8, line, " \t");
+    _ = tokens.next() orelse return null;
+    const action = tokens.next() orelse return null;
+    if (!std.mem.eql(u8, action, "allow")) return null;
+    const port = tokens.next() orelse return null;
+    if (!validate.isPortSpec(port)) return null;
+    return port;
+}
+
+fn hasComment(line: []const u8, tag: []const u8) bool {
+    const marker = "comment '";
+    var cursor: usize = 0;
+    while (std.mem.indexOfPos(u8, line, cursor, marker)) |index| {
+        const rest = line[index + marker.len ..];
+        if (std.mem.startsWith(u8, rest, tag) and rest.len > tag.len and rest[tag.len] == '\'') return true;
+        cursor = index + marker.len;
+    }
+    return false;
+}
+
+/// Whether an existing rule already covers the requested port. Any explicit
+/// rule (allow, limit or deny) keeps precedence over automatic opening.
+fn coversPort(rules: []const Rule, port: []const u8) bool {
+    var parts = std.mem.splitScalar(u8, port, '/');
+    const number = parts.next() orelse return false;
+    const proto = parts.next();
+    for (rules) |rule| {
+        if (rule.action.len == 0) continue;
+        if (ruleTargets(rule.to, number, proto)) return true;
+    }
+    return false;
+}
+
+fn ruleTargets(to_raw: []const u8, number: []const u8, proto: ?[]const u8) bool {
+    const to = std.mem.trim(u8, to_raw, " \t");
+    if (to.len == 0) return false;
+    var parts = std.mem.splitScalar(u8, to, '/');
+    const ports = parts.next() orelse return false;
+    if (parts.next()) |rule_proto| {
+        if (proto) |wanted| {
+            if (!std.ascii.eqlIgnoreCase(rule_proto, wanted)) return false;
+        }
+    }
+    var ranges = std.mem.splitScalar(u8, ports, ',');
+    const wanted_number = std.fmt.parseInt(u16, number, 10) catch return false;
+    while (ranges.next()) |range| {
+        if (std.mem.indexOfScalar(u8, range, ':')) |colon| {
+            const start = std.fmt.parseInt(u16, range[0..colon], 10) catch continue;
+            const end = std.fmt.parseInt(u16, range[colon + 1 ..], 10) catch continue;
+            if (wanted_number >= start and wanted_number <= end) return true;
+        } else if (std.mem.eql(u8, range, number)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+test "tagged rule parsing only matches the app comment" {
+    const line = "ufw allow 21116/tcp comment 'hampanel-app-nndesk'";
+    try std.testing.expectEqualStrings("21116/tcp", taggedRulePort(line, "hampanel-app-nndesk").?);
+    try std.testing.expect(taggedRulePort(line, "hampanel-app-nndesk-extra") == null);
+    try std.testing.expect(taggedRulePort("ufw deny 21116/tcp comment 'hampanel-app-nndesk'", "hampanel-app-nndesk") == null);
+    try std.testing.expect(taggedRulePort("ufw allow 22/tcp comment 'OpenSSH'", "hampanel-app-nndesk") == null);
+}
+
+test "existing rules cover matching ports regardless of action" {
+    const rules = [_]Rule{
+        .{ .id = "1", .to = "22/tcp", .action = "ALLOW", .from = "Anywhere", .raw = "" },
+        .{ .id = "2", .to = "3306", .action = "LIMIT", .from = "Anywhere", .raw = "" },
+        .{ .id = "3", .to = "8000:8010/udp", .action = "DENY", .from = "Anywhere", .raw = "" },
+    };
+    try std.testing.expect(coversPort(&rules, "22/tcp"));
+    try std.testing.expect(coversPort(&rules, "3306/tcp"));
+    try std.testing.expect(coversPort(&rules, "3306/udp"));
+    try std.testing.expect(coversPort(&rules, "8005/udp"));
+    try std.testing.expect(!coversPort(&rules, "8005/tcp"));
+    try std.testing.expect(!coversPort(&rules, "8080/tcp"));
 }
 
 /// Denies everything from one address. Used by scan sensing and brute-force

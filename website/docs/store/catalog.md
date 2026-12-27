@@ -124,3 +124,5 @@ WireGuard 需要 `/dev/net/tun`、`NET_ADMIN` 与 `SYS_MODULE`，并挂载宿主
 新增应用：在 `daemon/src/store/catalog/` 放一份 Compose 模板，并在 `daemon/src/store/catalog.zig` 登记 slug、名称、描述、分类、图标与参数。
 
 模板用 `{{key}}` 占位，`params` 里每个 `key` 都要在模板中出现；模板里出现的占位符也必须已在 `params` 声明。构建时有测试校验这两点，并检查 slug 唯一、分类非空。
+
+部署前需要预置文件的应用可在 `steps` 中声明 `mkdir` / `write_file` 步骤，路径限定在应用目录内，内容同样支持 `{{param}}` 渲染。模板 `ports:` 中发布到宿主机的 TCP/UDP 端口会在部署后自动加入防火墙，卸载时收回；仅绑定回环地址的端口除外，因此模板请使用短语法端口映射。

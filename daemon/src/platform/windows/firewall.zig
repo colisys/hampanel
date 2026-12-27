@@ -127,6 +127,80 @@ pub fn remove(allocator: std.mem.Allocator, id: []const u8) !Outcome {
     return .{ .ok = result.ok(), .output = textOf(result) };
 }
 
+const PortSpec = struct {
+    number: []const u8,
+    protocol: []const u8,
+};
+
+fn parsePortSpec(port: []const u8) !PortSpec {
+    var parts = std.mem.splitScalar(u8, port, '/');
+    const number = parts.next() orelse return error.InvalidRule;
+    if (number.len == 0 or number.len > 5) return error.InvalidRule;
+    const value = std.fmt.parseInt(u16, number, 10) catch return error.InvalidRule;
+    if (value == 0) return error.InvalidRule;
+    const protocol = parts.next() orelse "tcp";
+    if (parts.next() != null) return error.InvalidRule;
+    if (!std.ascii.eqlIgnoreCase(protocol, "tcp") and !std.ascii.eqlIgnoreCase(protocol, "udp")) return error.InvalidRule;
+    return .{ .number = number, .protocol = protocol };
+}
+
+fn appRuleName(allocator: std.mem.Allocator, tag: []const u8, port: []const u8) ![]const u8 {
+    return std.fmt.allocPrint(allocator, "Hampanel app {s} {s}", .{ tag, port });
+}
+
+/// Creates the deterministic tagged rule for a store app port, skipping if
+/// it already exists. The name lets uninstall remove exactly this app's rules.
+pub fn allowTagged(allocator: std.mem.Allocator, port: []const u8, tag: []const u8) !Outcome {
+    if (tag.len == 0 or tag.len > 128) return error.InvalidRule;
+    const spec = try parsePortSpec(port);
+    const name = try appRuleName(allocator, tag, port);
+    var quoted_buf: [512]u8 = undefined;
+    const quoted = common.quotePowerShell(name, &quoted_buf);
+    const proto = if (std.ascii.eqlIgnoreCase(spec.protocol, "udp")) "UDP" else "TCP";
+    const script = try std.fmt.allocPrint(
+        allocator,
+        "$ErrorActionPreference='Stop';" ++
+            "if (-not (Get-NetFirewallRule -DisplayName {s} -ErrorAction SilentlyContinue)) {{" ++
+            "New-NetFirewallRule -DisplayName {s} -Direction Inbound -Action Allow -Protocol {s} " ++
+            "-LocalPort {s} -Profile Any | Out-Null }};'rule ready'",
+        .{ quoted, quoted, proto, spec.number },
+    );
+    const result = common.powershell(allocator, script, 1024 * 1024) catch
+        return error.FirewallUnavailable;
+    return .{ .ok = result.ok(), .output = textOf(result) };
+}
+
+pub fn removeTagged(allocator: std.mem.Allocator, port: []const u8, tag: []const u8) !Outcome {
+    if (tag.len == 0 or tag.len > 128) return error.InvalidRule;
+    const name = try appRuleName(allocator, tag, port);
+    var quoted_buf: [512]u8 = undefined;
+    const quoted = common.quotePowerShell(name, &quoted_buf);
+    const script = try std.fmt.allocPrint(
+        allocator,
+        "$ErrorActionPreference='Stop';Get-NetFirewallRule -DisplayName {s} -ErrorAction SilentlyContinue | Remove-NetFirewallRule;'rule removed'",
+        .{quoted},
+    );
+    const result = common.powershell(allocator, script, 1024 * 1024) catch
+        return error.FirewallUnavailable;
+    return .{ .ok = result.ok(), .output = textOf(result) };
+}
+
+/// Removes every deterministic rule owned by a store app tag.
+pub fn removeTag(allocator: std.mem.Allocator, tag: []const u8) !Outcome {
+    if (tag.len == 0 or tag.len > 128) return error.InvalidRule;
+    const pattern = try std.fmt.allocPrint(allocator, "Hampanel app {s} *", .{tag});
+    var quoted_buf: [512]u8 = undefined;
+    const quoted = common.quotePowerShell(pattern, &quoted_buf);
+    const script = try std.fmt.allocPrint(
+        allocator,
+        "$ErrorActionPreference='Stop';Get-NetFirewallRule -DisplayName {s} -ErrorAction SilentlyContinue | Remove-NetFirewallRule;'rules removed'",
+        .{quoted},
+    );
+    const result = common.powershell(allocator, script, 1024 * 1024) catch
+        return error.FirewallUnavailable;
+    return .{ .ok = result.ok(), .output = textOf(result) };
+}
+
 fn textOf(result: exec.Result) []const u8 {
     if (result.stderr.len > 0) return result.stderr;
     return result.stdout;

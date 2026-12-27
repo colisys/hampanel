@@ -3,6 +3,8 @@ const compat = @import("compat");
 const catalog = @import("catalog.zig");
 const exec = @import("shared").exec;
 const engine_mod = @import("../runtime/engine.zig");
+const template = @import("template.zig");
+const firewall = @import("firewall.zig");
 
 pub const Outcome = struct {
     ok: bool,
@@ -111,7 +113,7 @@ pub fn deploy(
     _ = engine_mod.composeCommand(allocator, engine, socket) catch return error.ComposeUnavailable;
 
     const wasInstalled = installed(allocator, data_dir, app);
-    const rendered = try render(allocator, app.compose, app.params, &values);
+    const rendered = try template.render(allocator, app.compose, app.params, &values);
     const path = try composePath(allocator, data_dir, app);
     if (compat.path.dirname(path)) |dir| {
         try compat.cwd().makePath(dir);
@@ -123,12 +125,10 @@ pub fn deploy(
             try snippet.writeAll("include /etc/nginx/hampanel/*.conf;\n");
             try @import("../runtime/site_nginx_container.zig").prepare(allocator, data_dir);
         }
-        if (std.mem.eql(u8, app.slug, "comfyui")) {
-            const dockerfile = try compat.path.join(allocator, &.{ dir, "Dockerfile" });
-            var build_file = try compat.createFileAbsolute(dockerfile, .{ .truncate = true, .mode = 0o644 });
-            defer build_file.close();
-            try build_file.writeAll(@embedFile("catalog/comfyui.Dockerfile"));
-        }
+        runSteps(allocator, dir, app, &values) catch |err| {
+            if (!wasInstalled) cleanupComposeFiles(allocator, data_dir, app);
+            return err;
+        };
     }
 
     var file = try compat.createFileAbsolute(path, .{ .truncate = true, .mode = 0o600 });
@@ -161,6 +161,10 @@ pub fn deploy(
     if (!ok and !wasInstalled) {
         cleanupComposeFiles(allocator, data_dir, app);
     }
+    if (ok) {
+        const note = firewall.reconcile(allocator, app.slug, rendered) catch "防火墙：同步失败";
+        output = try appendNote(allocator, output, note);
+    }
 
     return .{
         .ok = ok,
@@ -168,6 +172,37 @@ pub fn deploy(
         .path = path,
         .params = applied.items,
     };
+}
+
+fn runSteps(
+    allocator: std.mem.Allocator,
+    dir: []const u8,
+    app: *const catalog.App,
+    values: *const std.StringHashMap([]const u8),
+) !void {
+    for (app.steps) |step| switch (step) {
+        .mkdir => |path_template| {
+            const relative = try template.render(allocator, path_template, app.params, values);
+            if (!catalog.isSafeRelativePath(relative)) return error.InvalidTemplate;
+            const absolute = try compat.path.join(allocator, &.{ dir, relative });
+            try compat.cwd().makePath(absolute);
+        },
+        .write_file => |spec| {
+            const relative = try template.render(allocator, spec.path, app.params, values);
+            if (!catalog.isSafeRelativePath(relative)) return error.InvalidTemplate;
+            const content = try template.render(allocator, spec.content, app.params, values);
+            const absolute = try compat.path.join(allocator, &.{ dir, relative });
+            if (compat.path.dirname(absolute)) |parent| try compat.cwd().makePath(parent);
+            var file = try compat.createFileAbsolute(absolute, .{ .truncate = true, .mode = spec.mode });
+            defer file.close();
+            try file.writeAll(content);
+        },
+    };
+}
+
+fn appendNote(allocator: std.mem.Allocator, output: []const u8, note: []const u8) ![]const u8 {
+    if (note.len == 0) return output;
+    return std.mem.concat(allocator, u8, &.{ output, if (output.len > 0) "\n" else "", note });
 }
 
 const ProjectHealth = struct {
@@ -278,7 +313,7 @@ pub fn upgradeNginx(a: std.mem.Allocator, engine: engine_mod.Engine, socket: []c
     const backup = try compat.path.join(a, &.{ dir, "compose.pre-upgrade.yml" });
     const old = try compat.cwd().readFileAlloc(a, path, 16384);
     const port = try legacyPort(old);
-    const updated = try replaceAll(a, app.compose, "{{port}}", port);
+    const updated = try template.replaceAll(a, app.compose, "{{port}}", port);
     // Never adopt a same-name project from another checkout or replace a
     // drifted mount / port, even if the manifest still matches the catalog.
     try verifyLegacyContainer(a, engine, socket, dir, port);
@@ -301,7 +336,8 @@ pub fn upgradeNginx(a: std.mem.Allocator, engine: engine_mod.Engine, socket: []c
     var result = engine_mod.run(a, engine, socket, argv, .{ .max_output = 4 * 1024 * 1024 }) catch return .{ .ok = false, .output = "Compose failed; review compose.yml and compose.pre-upgrade.yml" };
     if (!result.ok()) return .{ .ok = false, .output = textOf(result) };
     _ = @import("../runtime/site_nginx.zig").resolveContainer(a, data_dir, socket) catch return .{ .ok = false, .output = "Updated mounts not verified; review compose.yml and compose.pre-upgrade.yml" };
-    return .{ .ok = true, .output = textOf(result) };
+    const note = firewall.reconcile(a, app.slug, updated) catch "防火墙：同步失败";
+    return .{ .ok = true, .output = try appendNote(a, textOf(result), note) };
 }
 
 fn verifyLegacyContainer(a: std.mem.Allocator, engine: engine_mod.Engine, socket: []const u8, dir: []const u8, port: []const u8) !void {
@@ -343,12 +379,12 @@ test "nginx upgrade accepts only the exact legacy layout and preserves published
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    const old = try replaceAll(a, legacy_nginx, "{{port}}", "49101");
+    const old = try template.replaceAll(a, legacy_nginx, "{{port}}", "49101");
     try std.testing.expectEqualStrings("49101", try legacyPort(old));
-    const updated = try replaceAll(a, catalog.find("nginx").?.compose, "{{port}}", "49101");
+    const updated = try template.replaceAll(a, catalog.find("nginx").?.compose, "{{port}}", "49101");
     try std.testing.expectError(error.NotLegacyCatalogLayout, legacyPort(updated));
-    try std.testing.expectError(error.NotLegacyCatalogLayout, legacyPort(try replaceAll(a, old, "html:", "custom:")));
-    try std.testing.expectError(error.InvalidParam, legacyPort(try replaceAll(a, old, "49101", "65536")));
+    try std.testing.expectError(error.NotLegacyCatalogLayout, legacyPort(try template.replaceAll(a, old, "html:", "custom:")));
+    try std.testing.expectError(error.InvalidParam, legacyPort(try template.replaceAll(a, old, "49101", "65536")));
 }
 
 pub fn start(allocator: std.mem.Allocator, engine: engine_mod.Engine, socket: []const u8, data_dir: []const u8, app: *const catalog.App) !Outcome {
@@ -378,9 +414,10 @@ pub fn remove(allocator: std.mem.Allocator, engine: engine_mod.Engine, socket: [
     const argv = composeArgs(allocator, engine, socket, data_dir, app, extra) catch |err| {
         if (err == error.ComposeUnavailable or err == error.NotInstalled) {
             cleanupComposeFiles(allocator, data_dir, app);
+            const note = firewall.release(allocator, app.slug) catch "";
             return .{
                 .ok = true,
-                .output = "compose provider unavailable; removed the managed compose file",
+                .output = try appendNote(allocator, "compose provider unavailable; removed the managed compose file", note),
             };
         }
         return err;
@@ -390,45 +427,23 @@ pub fn remove(allocator: std.mem.Allocator, engine: engine_mod.Engine, socket: [
             // A provider may disappear between install checks. The managed
             // file is the only durable state for the app, so clean it up.
             cleanupComposeFiles(allocator, data_dir, app);
+            const note = firewall.release(allocator, app.slug) catch "";
             return .{
                 .ok = true,
-                .output = "compose provider unavailable; removed the managed compose file",
+                .output = try appendNote(allocator, "compose provider unavailable; removed the managed compose file", note),
             };
         }
         return err;
     };
     const ok = result.ok();
+    var output = textOf(result);
 
-    if (ok) cleanupComposeFiles(allocator, data_dir, app);
-    return .{ .ok = ok, .output = textOf(result) };
-}
-
-fn render(
-    allocator: std.mem.Allocator,
-    template: []const u8,
-    params: []const catalog.Param,
-    values: *const std.StringHashMap([]const u8),
-) ![]u8 {
-    var output = try allocator.dupe(u8, template);
-    for (params) |param| {
-        const value = values.get(param.key) orelse return error.MissingParam;
-        const needle = try std.fmt.allocPrint(allocator, "{{{{{s}}}}}", .{param.key});
-        output = try replaceAll(allocator, output, needle, value);
+    if (ok) {
+        const note = firewall.release(allocator, app.slug) catch "";
+        output = try appendNote(allocator, output, note);
+        cleanupComposeFiles(allocator, data_dir, app);
     }
-    if (std.mem.indexOf(u8, output, "{{") != null) return error.TemplateError;
-    return output;
-}
-
-fn replaceAll(allocator: std.mem.Allocator, input: []const u8, needle: []const u8, replacement: []const u8) ![]u8 {
-    var out = std.array_list.Managed(u8).init(allocator);
-    var cursor: usize = 0;
-    while (std.mem.indexOfPos(u8, input, cursor, needle)) |index| {
-        try out.appendSlice(input[cursor..index]);
-        try out.appendSlice(replacement);
-        cursor = index + needle.len;
-    }
-    try out.appendSlice(input[cursor..]);
-    return out.toOwnedSlice();
+    return .{ .ok = ok, .output = output };
 }
 
 fn validateValue(param: catalog.Param, value: []const u8) !void {

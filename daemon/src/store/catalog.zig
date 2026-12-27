@@ -14,6 +14,20 @@ pub const Param = struct {
     secret: bool = false,
 };
 
+pub const WriteFile = struct {
+    path: []const u8,
+    content: []const u8,
+    mode: u32 = 0o644,
+};
+
+/// Declarative preparation steps run in the app directory before Compose
+/// starts. Paths stay relative to that directory so uninstall can remove
+/// everything by deleting the managed tree.
+pub const Step = union(enum) {
+    mkdir: []const u8,
+    write_file: WriteFile,
+};
+
 pub const App = struct {
     slug: []const u8,
     name: []const u8,
@@ -22,7 +36,22 @@ pub const App = struct {
     icon: []const u8,
     compose: []const u8,
     params: []const Param,
+    steps: []const Step = &.{},
 };
+
+pub fn isSafeRelativePath(path: []const u8) bool {
+    if (path.len == 0 or path.len > 256) return false;
+    if (path[0] == '/' or path[0] == '\\') return false;
+    for (path) |ch| {
+        if (ch < 0x20 or ch == 0x7f) return false;
+    }
+    if (std.mem.indexOfAny(u8, path, "\\:") != null) return false;
+    var segments = std.mem.splitScalar(u8, path, '/');
+    while (segments.next()) |segment| {
+        if (segment.len == 0 or std.mem.eql(u8, segment, "..")) return false;
+    }
+    return true;
+}
 
 pub const apps = [_]App{
     .{
@@ -310,6 +339,7 @@ pub const apps = [_]App{
     .{
         .slug = "comfyui", .name = "ComfyUI", .description = "CPU 版图像工作流；首次部署从官方源码构建，模型需自行导入。", .category = "AI", .icon = "code", .compose = @embedFile("catalog/comfyui.yml"),
         .params = &.{ .{ .key = "port", .label = "本机 Web 端口", .kind = .port, .default = "8188" } },
+        .steps = &.{.{ .write_file = .{ .path = "Dockerfile", .content = @embedFile("catalog/comfyui.Dockerfile") } }},
     },
     .{
         .slug = "easytier", .name = "EasyTier", .description = "组网节点；使用宿主网络、TUN 和 NET_ADMIN，可能改变宿主机路由。", .category = "网络", .icon = "web", .compose = @embedFile("catalog/easytier.yml"),
@@ -361,18 +391,47 @@ test "catalog entries have unique slugs, categories, and declared template param
             defer std.testing.allocator.free(needle);
             try std.testing.expect(std.mem.indexOf(u8, app.compose, needle) != null);
         }
-        var rest = app.compose;
-        while (std.mem.indexOf(u8, rest, "{{")) |start| {
-            const end = std.mem.indexOfPos(u8, rest, start + 2, "}}") orelse return error.InvalidTemplate;
-            const key = rest[start + 2 .. end];
-            var declared = false;
-            for (app.params) |param| {
-                if (std.mem.eql(u8, key, param.key)) declared = true;
+        try expectDeclaredPlaceholders(app.compose, app.params);
+        for (app.steps) |step| {
+            switch (step) {
+                .mkdir => |path| {
+                    try std.testing.expect(isSafeRelativePath(path));
+                    try expectDeclaredPlaceholders(path, app.params);
+                },
+                .write_file => |file| {
+                    try std.testing.expect(isSafeRelativePath(file.path));
+                    try std.testing.expect(file.mode == 0o600 or file.mode == 0o644);
+                    try expectDeclaredPlaceholders(file.path, app.params);
+                    try expectDeclaredPlaceholders(file.content, app.params);
+                },
             }
-            try std.testing.expect(declared);
-            rest = rest[end + 2 ..];
         }
     }
+}
+
+fn expectDeclaredPlaceholders(template: []const u8, params: []const Param) !void {
+    var rest = template;
+    while (std.mem.indexOf(u8, rest, "{{")) |start| {
+        const end = std.mem.indexOfPos(u8, rest, start + 2, "}}") orelse return error.InvalidTemplate;
+        const key = rest[start + 2 .. end];
+        var declared = false;
+        for (params) |param| {
+            if (std.mem.eql(u8, key, param.key)) declared = true;
+        }
+        try std.testing.expect(declared);
+        rest = rest[end + 2 ..];
+    }
+}
+
+test "step paths stay inside the app directory" {
+    try std.testing.expect(isSafeRelativePath("Dockerfile"));
+    try std.testing.expect(isSafeRelativePath("conf/{{name}}.conf"));
+    try std.testing.expect(!isSafeRelativePath(""));
+    try std.testing.expect(!isSafeRelativePath("/etc/passwd"));
+    try std.testing.expect(!isSafeRelativePath("../escape"));
+    try std.testing.expect(!isSafeRelativePath("conf/../escape"));
+    try std.testing.expect(!isSafeRelativePath("C:\\temp\\file"));
+    try std.testing.expect(!isSafeRelativePath("conf//file"));
 }
 
 pub fn find(slug: []const u8) ?*const App {
