@@ -1,0 +1,25 @@
+services:
+  nndesk-server:
+    image: ghcr.io/kongweiguang/nndesk-server:v0.1.10
+    restart: unless-stopped
+    stop_grace_period: 20s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      NNDESK_SERVER_REGISTRATION_MODE: "{{registration_mode}}"
+      NNDESK_SERVER_INVITE_CODE: "{{invite_code}}"
+      NNDESK_SERVER_PUBLIC_RELAY_URL: "{{public_url}}"
+      NNDESK_SERVER_PUBLIC_RELAY_QUIC_PORT: "{{qad_port}}"
+      NNDESK_SERVER_PUBLIC_STUN_PORTS: "{{stun_port}},{{stun_alt_port}}"
+    ports:
+      - "{{port}}:21116/tcp"
+      - "{{qad_port}}:7842/udp"
+      - "{{stun_port}}:3478/udp"
+      - "{{stun_alt_port}}:3479/udp"
+    volumes:
+      - nndesk_data:/data
+
+volumes:
+  nndesk_data:

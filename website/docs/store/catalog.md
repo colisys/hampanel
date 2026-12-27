@@ -1,12 +1,12 @@
 ---
 title: 应用目录
-description: 应用商店内置的 37 个 Compose 应用与参数说明。
+description: 应用商店内置的 38 个 Compose 应用与参数说明。
 outline: [2, 3]
 ---
 
 # 应用目录
 
-当前内置 37 个 Compose 应用，按登记的 `category` 分组。参数列的是部署时需要填写的项，留空的密码类参数会自动生成。
+当前内置 38 个 Compose 应用，按登记的 `category` 分组。参数列的是部署时需要填写的项，留空的密码类参数会自动生成。
 
 ## Web
 
@@ -111,8 +111,11 @@ Pterodactyl 模板只运行面板，Wings 与游戏服务器需要单独安装�
 | **EasyTier** | 组网节点 | 网络名称、网络密钥、对等节点主机与端口 |
 | **WireGuard** | WireGuard VPN 服务端 | 监听端口、客户端连接地址、客户端数量、客户端 DNS、内部子网、可访问网段 |
 | **OpenVPN Access Server** | 带 Web 管理界面的 OpenVPN 服务端 | 管理界面端口、HTTPS 端口、VPN UDP 端口 |
+| **nnDesk Server** | 开源远程桌面 nnDesk 的自托管服务端，内置账号同步、加密中继与 UDP 打洞 | HTTP 端口、QAD/STUN UDP 端口、注册模式、邀请码、客户端可达地址 |
 
 FRPD 的令牌必须与 FRPS 一致；本地地址要能从容器网络访问到目标服务。EasyTier 使用宿主网络、TUN 设备与 `NET_ADMIN` 能力，会参与宿主机路由，节点的网络配置变化会影响整机连通性。
+
+nnDesk Server 的客户端需要能访问 HTTP 端口与 UDP `7842`（QAD）、`3478`/`3479`（STUN），普通 HTTPS 反向代理无法转发 UDP。`public_url` 填客户端实际访问的地址（如 `http://192.168.1.10:21116`），用于健康接口通告和 QAD 证书 SAN；修改 HTTP 端口时要同步修改。默认注册模式为 `invite`，邀请码留空会自动生成并显示在部署结果中；桌面端或移动端客户端填写该地址即可注册连接。
 
 WireGuard 需要 `/dev/net/tun`、`NET_ADMIN` 与 `SYS_MODULE`，并挂载宿主 `/lib/modules`；初始客户端的二维码与配置在容器日志和 `/config/peer*` 中，`server_url` 填客户端实际可访问的地址（`auto` 会尝试自动探测）。OpenVPN Access Server 同样需要 TUN 与 `NET_ADMIN`，默认管理员用户是 `openvpn`，初始密码在容器日志中；未安装许可证时最多 2 个并发连接。两者的管理界面都应经受保护的反向代理或 WAF 访问。
 

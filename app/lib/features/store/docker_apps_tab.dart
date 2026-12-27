@@ -211,6 +211,7 @@ class _DockerAppsTabState extends State<DockerAppsTab> {
       'tools' => Icons.build_outlined,
       'bell' => Icons.notifications_active_outlined,
       'cert' => Icons.verified_user_outlined,
+      'desktop' => Icons.desktop_windows_outlined,
       _ => Icons.apps,
     };
   }

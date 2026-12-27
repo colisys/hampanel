@@ -331,6 +331,23 @@ pub const apps = [_]App{
             .{ .key = "password", .label = "访问密码", .kind = .password, .secret = true },
         },
     },
+    .{
+        .slug = "nndesk",
+        .name = "nnDesk Server",
+        .description = "开源远程桌面 nnDesk 的自托管服务端，提供账号、多端设备目录同步与内置加密中继；客户端需能访问 HTTP 端口及 UDP QAD/STUN 端口。",
+        .category = "网络",
+        .icon = "desktop",
+        .compose = @embedFile("catalog/nndesk.yml"),
+        .params = &.{
+            .{ .key = "port", .label = "HTTP 端口", .kind = .port, .default = "21116" },
+            .{ .key = "qad_port", .label = "UDP QAD 端口", .kind = .port, .default = "7842" },
+            .{ .key = "stun_port", .label = "UDP STUN 主端口", .kind = .port, .default = "3478" },
+            .{ .key = "stun_alt_port", .label = "UDP STUN 备用端口", .kind = .port, .default = "3479" },
+            .{ .key = "registration_mode", .label = "注册模式（invite / open / closed）", .default = "invite" },
+            .{ .key = "invite_code", .label = "邀请码（留空自动生成）", .kind = .password, .secret = true },
+            .{ .key = "public_url", .label = "客户端可达地址（如 http://192.168.1.10:21116）", .default = "http://localhost:21116" },
+        },
+    },
 };
 
 test "catalog entries have unique slugs, categories, and declared template parameters" {
